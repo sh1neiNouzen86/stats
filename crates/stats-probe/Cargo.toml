@@ -1,0 +1,16 @@
+[package]
+name = "stats-probe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Fast streaming JSONL hardware telemetry probe and live verifier for Omarchy Stats"
+
+[[bin]]
+name = "stats-probe"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1.0"
+stats-core = { path = "../stats-core" }

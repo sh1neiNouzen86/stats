@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.sh1neinouzen86.stats",
+  "name": "Stats",
+  "version": "0.1.0",
+  "author": "sh1neiNouzen86",
+  "license": "MIT",
+  "description": "Apple Silicon / Asahi Linux system monitor for the Omarchy bar: E/P-core CPU, AGX GPU, unified RAM & ZRAM, NVMe disk, network, SMC battery/USB-C PD, power rails, thermals, and fans.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Stats",
+    "description": "MacBook M-series live bar indicators and detail popups powered by stats-probe.",
+    "category": "System",
+    "aliases": [
+      "stats",
+      "sysmon",
+      "apple-silicon",
+      "asahi",
+      "hardware"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "intervalMs": 1500,
+      "showCpu": true,
+      "showGpu": true,
+      "showRam": true,
+      "showPower": true,
+      "showTemp": false,
+      "showNet": false,
+      "showFan": false,
+      "showBattery": false,
+      "probePath": ""
+    },
+    "schema": [
+      {
+        "key": "intervalMs",
+        "type": "integer",
+        "label": "Refresh interval (ms)",
+        "description": "Sampling interval in milliseconds (500–10000).",
+        "defaultValue": 1500,
+        "min": 500,
+        "max": 10000
+      },
+      {
+        "key": "showCpu",
+        "type": "boolean",
+        "label": "Show CPU pill in bar",
+        "defaultValue": true
+      },
+      {
+        "key": "showGpu",
+        "type": "boolean",
+        "label": "Show AGX GPU pill in bar",
+        "defaultValue": true
+      },
+      {
+        "key": "showRam",
+        "type": "boolean",
+        "label": "Show RAM pill in bar",
+        "defaultValue": true
+      },
+      {
+        "key": "showPower",
+        "type": "boolean",
+        "label": "Show System Power (W) pill in bar",
+        "defaultValue": true
+      },
+      {
+        "key": "showTemp",
+        "type": "boolean",
+        "label": "Show Hottest Temp (°C) pill in bar",
+        "defaultValue": false
+      },
+      {
+        "key": "showNet",
+        "type": "boolean",
+        "label": "Show Network speed pill in bar",
+        "defaultValue": false
+      },
+      {
+        "key": "showFan",
+        "type": "boolean",
+        "label": "Show Fan RPM pill in bar",
+        "defaultValue": false
+      },
+      {
+        "key": "showBattery",
+        "type": "boolean",
+        "label": "Show Battery pill in bar",
+        "defaultValue": false
+      },
+      {
+        "key": "probePath",
+        "type": "path",
+        "label": "Path to stats-probe",
+        "description": "Leave empty to auto-discover stats-probe on PATH or ~/.local/bin.",
+        "defaultValue": ""
+      }
+    ]
+  }
+}

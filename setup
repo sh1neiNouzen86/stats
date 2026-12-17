@@ -1,0 +1,28 @@
+#!/bin/bash
+# Build and install stats-probe (Rust telemetry engine) and omarchy-stats (GPUI dashboard)
+# for MacBook M-series on Omarchy / Asahi Linux.
+
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")" && pwd)"
+prefix="${PREFIX:-$HOME/.local}"
+
+echo "Building stats-probe and omarchy-stats (release)..."
+cargo build --release --manifest-path "$root/Cargo.toml" --workspace
+
+install -Dm755 "$root/target/release/stats-probe" "$prefix/bin/stats-probe"
+install -Dm755 "$root/target/release/omarchy-stats" "$prefix/bin/omarchy-stats"
+install -Dm644 "$root/share/omarchy-stats.desktop" "$prefix/share/applications/omarchy-stats.desktop"
+install -Dm644 "$root/share/omarchy-stats.svg" "$prefix/share/icons/hicolor/scalable/apps/omarchy-stats.svg"
+
+echo ""
+echo "Installed:"
+echo "  $prefix/bin/stats-probe"
+echo "  $prefix/bin/omarchy-stats"
+echo "  $prefix/share/applications/omarchy-stats.desktop"
+echo ""
+echo "Running live hardware & accumulator verification..."
+"$prefix/bin/stats-probe" --verify
+echo ""
+echo "To put the widget on your Omarchy bar:"
+echo "  omarchy bar put io.github.sh1neinouzen86.stats --section right"

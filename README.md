@@ -1,163 +1,81 @@
-# Stats
+# Stats for MacBook M-Series (Omarchy / Asahi Linux)
 
-<a href="https://github.com/exelban/stats/releases"><p align="center"><img src="https://cdn.mac-stats.com/assets/icon.png" width="120"></p></a>
+A full native rewrite of [exelban/stats](https://github.com/exelban/stats) built specifically for **Apple Silicon MacBooks (M1 / M2 / M3 / M4)** running **Omarchy** on **Asahi Linux / Arch Linux ARM**.
 
-[![Stats](https://cdn.mac-stats.com/assets/images/menus.png)](https://github.com/exelban/stats/releases)
-[![Stats](https://cdn.mac-stats.com/assets/images/popups.png)](https://github.com/exelban/stats/releases)
+- **Zero macOS / Swift / Xcode dependencies** — rewritten from scratch in **Rust** (`stats-core` + `stats-probe` + **GPUI** desktop dashboard) with a native **Omarchy Shell Bar Plugin** (`Quickshell` / QML).
+- **Direct Apple Silicon kernel telemetry** — reads `macsmc_hwmon`, `macsmc-battery`, `macsmc-ac`, `tps6598x` USB-C PD, Apple AGX `agx_stats` + `gpu_memory` + DRM `fdinfo`, heterogeneous E-Core / P-Core `cpufreq` & `topology`, ZRAM, and PSI memory pressure with near-zero CPU/battery overhead.
 
-macOS system monitor in your menu bar
+## Architecture
 
-## Installation
-### Manual
-You can download the latest version [here](https://github.com/exelban/stats/releases/latest/download/Stats.dmg).
-This will download a file called `Stats.dmg`. Open it and move the app to the application folder.
+| Component | Path | Stack | Role |
+|---|---|---|---|
+| **Telemetry Engine** | `crates/stats-core` | Rust | Shared Apple Silicon / Asahi Linux collectors, rolling `HistoryAccumulator`, live hardware verifier, and Omarchy `colors.toml` theme loader |
+| **Streaming Probe CLI** | `crates/stats-probe` | Rust | Lightweight single-process JSONL telemetry stream (`stats-probe --stream`), one-shot snapshots (`--once`), and live sensor/accumulator self-test (`--verify`) |
+| **Desktop Dashboard** | `crates/stats-app` (`omarchy-stats`) | Rust + **GPUI** | GPU-accelerated native Wayland/Vulkan dashboard with live Omarchy theming, vector sparklines, and keyboard-first navigation |
+| **Omarchy Bar Plugin** | `manifest.json`, `Panel.qml`, `components/` | Quickshell QML | Modular `exelban/stats`-style live bar indicators and tabbed popup cards for `omarchy-shell` |
 
-### Homebrew
-To install it using Homebrew, open the Terminal app and type:
+## Covered Modules
+
+1. **CPU (Apple Silicon E-Core & P-Core Aware)** — Total / User / System / IOWait %, heterogeneous E-Core & P-Core clusters (live MHz, min/max MHz, governor), per-core live utilization bars, load average (1/5/15m), uptime, top CPU processes.
+2. **GPU (Apple AGX / Asahi Native)** — Live utilization % from `agx_stats` `busy_ns` deltas, requested frequency MHz, P-state, live GPU power (W), GPU die temperature (`temperature_raw / (temperature_scale * 64)`), jobs/s, unified VRAM usage (`gpu_memory`), and per-process GPU clients via `/proc/*/fdinfo/*` (`drm-driver: aurora`/`asahi`).
+3. **Unified Memory, ZRAM & PSI** — Used / Available / Cached / Buffers / Active / Inactive / Unevictable, Swap, ZRAM original vs. compressed ratio (`/sys/block/zram0/mm_stat`), Linux PSI memory pressure (`/proc/pressure/memory`), top memory processes.
+4. **Apple NVMe Disk** — Live Read/Write MB/s & IOPS (`/proc/diskstats`), NVMe Composite & Apple SMC NAND Flash temperatures, physical block device models, mounted volume usage, and top Disk I/O processes (`/proc/<pid>/io`).
+5. **Network & Wi-Fi PHY** — Active interface auto-detection, live RX/TX speeds & session totals, zero-fork local IPv4/IPv6 (`getifaddrs`), default gateway, TCP/UDP socket counts, Wi-Fi SSID, signal dBm, link quality %, frequency MHz, and RX/TX PHY bitrates.
+6. **Battery & SMC Accumulator** — Live charge %, status, wear health % (`charge_full / charge_full_design`), cycle count, voltage/current/wattage, energy (Wh) & charge (mAh), hardware SMC coulomb counter (`charge_counter`), time remaining, AC adapter live wattage & negotiated power limit, SMC charge control status (`charge_behaviour` & start/end thresholds), and per-port USB-C PD (`tps6598x`) state.
+7. **Apple SMC Sensors & Fans** — Dynamic `macsmc_hwmon` + `nvme` + AGX discovery: all Temperatures, Power Rails (Total System, AC Input, 3.8V Rail, Heatpipe, GPU), Voltages, Currents, and Fans (RPM / min / target / max; graceful 0-fan Air, 1-fan 13" Pro, 2-fan 14"/16" Pro).
+8. **Bluetooth & HID Peripherals** — Connected BlueZ devices and HID `/sys/class/power_supply` peripheral battery levels.
+9. **Multi-Timezone World Clock** — Local clock + ISO week + world timezones (automatically inherits cities from `~/.config/omarchy/shell.json` `omarchy.elsewhen` when configured).
+10. **Rolling History Accumulator** — Ring-buffered 60-sample time-series history across CPU, GPU, RAM, Disk R/W, Net RX/TX, System Power, GPU Power, Battery Power, Hottest Temp, and Fan RPM.
+
+## Quick Install (Omarchy)
+
 ```bash
-brew install stats
+# 1. Install as an Omarchy shell plugin
+omarchy plugin add https://github.com/sh1neiNouzen86/stats
+
+# 2. Build & install stats-probe + omarchy-stats (GPUI dashboard) + desktop entry
+cd ~/.config/omarchy/plugins/io.github.sh1neinouzen86.stats
+chmod +x setup && ./setup
+
+# 3. Put Stats on your Omarchy bar
+omarchy bar put io.github.sh1neinouzen86.stats --section right
 ```
 
-### Headless (SSH)
-To install Stats remotely over SSH and set it up as a remote monitoring agent, run:
-```bash
-curl -fsSL https://cdn.mac-stats.com/install.sh | bash
-```
-The script installs the app, enables the Remote module and prints a URL with an authorization code - open it on any device and sign in to your System Stats account to authorize the machine. After that Stats starts streaming metrics to your account and is registered to launch automatically at login and restart if it stops.
-The Mac needs an active user session (a locked screen is fine) to run the app; on a fully headless machine Stats will start at the next login.
+## Live Sensor & Accumulator Verification
 
-### Uninstall
-Run the uninstall script bundled with the app (requires administrator privileges to remove the SMC helper):
+Run the built-in multi-sample hardware verification suite:
+
 ```bash
-sh /Applications/Stats.app/Contents/Resources/Scripts/uninstall.sh
+stats-probe --verify
 ```
 
-### Legacy version
-Legacy version for older systems could be found [here](https://mac-stats.com/downloads).
+Stream live JSONL telemetry:
 
-## Requirements
-Stats is supported on macOS 12 (Monterey) and newer.
-Beta versions of macOS are not supported - only stable releases.
+```bash
+stats-probe --stream --interval-ms 1000
+```
 
-## Features
-Stats is an application that allows you to monitor your macOS system.
+## GPUI Dashboard Shortcuts (`omarchy-stats`)
 
- - CPU utilization
- - GPU utilization
- - Memory usage
- - Disk utilization
- - Network usage
- - Battery level
- - Fan's control (not maintained)
- - Sensors information (Temperature/Voltage/Power)
- - Bluetooth devices
- - Multiple time zone clock
+| Key | Action |
+|---|---|
+| `0` – `9` | Jump to Overview (`0`) or any module (`1` CPU … `9` Clock) |
+| `Tab` / `Shift+Tab` or `J` / `K` | Next / previous module |
+| `Space` | Pause / resume live sampling |
+| `U` | Toggle `°C` / `°F` temperature units |
+| `R` | Force sample & reload Omarchy theme |
+| `?` | Show / hide shortcuts overlay |
+| `Q` / `Esc` | Close overlay or quit |
 
-## FAQs
+## Bar Plugin Settings
 
-### How do you change the order of the menu bar icons?
-macOS decides the order of the menu bar items not `Stats` - it may change after the first reboot after installing Stats.
+Configure via `omarchy bar set io.github.sh1neinouzen86.stats <key> <value> --json` or `~/.config/omarchy/shell.json`:
 
-To change the order of any menu bar icon - macOS Mojave (version 10.14) and up.
-
-1. Hold down ⌘ (command key).
-2. Drag the icon to the desired position on the menu bar.
-3. Release ⌘ (command key)
-
-### Stats icons do not appear in the menu bar
-macOS 26 introduced a new privacy control under System Settings → Menu Bar. Apps must be explicitly allowed there to display menu bar items. If Stats is running with at least one module active and one widget enabled, but none of its icons show up in the menu bar, this is almost certainly the cause. More details you can find [here](https://github.com/exelban/stats/issues/3120).
-
-**Solution:** open **System Settings → Menu Bar** and toggle **Stats** ON.
-
-### Desktop widgets not showing the data
-Due to a problem with high data load in the system process (`chronod`) responsible for communication between the app and widgets, communication is disabled by default on the Stats side. To enable it, the `macOS widgets` option must be enabled in the Stats settings. More details you can find [here](https://github.com/exelban/stats/issues/2733).
-
-**Solution:** open **Stats Settings** and toggle **macOS widgets** ON.
-
-### Wi-Fi network name shows Unknown
-macOS requires Location Services permission to read the Wi-Fi network name. If access for Stats is disabled, the network name may show as `Unknown` without a permission popup.
-
-**Solution:** open **System Settings → Privacy & Security → Location Services**, make sure Location Services is enabled, and toggle **Stats** ON. Then quit and reopen Stats.
-
-### How to reduce energy impact or CPU usage of Stats?
-Stats tries to be efficient as it's possible. But reading some data periodically is not a cheap task. Each module has its own "price". So, if you want to reduce energy impact from the Stats you need to disable some Stats modules. The most inefficient modules are Sensors and Bluetooth. Disabling these modules could reduce CPU usage and power efficiency by up to 50% in some cases.
-
-### Fan control
-Fan control is in legacy mode. It does not receive any updates or fixes. It's not dropped from the app just because in the old Macs it works pretty acceptable. I'm open to accepting fixed or improvements (via PR) for this feature in case someone would like to help with that. But have no option and time to provide support for this feature.
-
-### Sensors show incorrect CPU/GPU core count
-CPU/GPU sensors are simply thermal zones (sensors) on the CPU/GPU. They have no relation to the number of cores or specific cores.
-For example, a CPU is typically divided into two clusters: efficiency and performance. Each cluster contains multiple temperature sensors, and Stats simply displays these sensors. However, "CPU Efficient Core 1" does not represent the temperature of a single efficient core—it only indicates one of the temperature sensors within the efficiency core cluster.
-Additionally, with each new SoC, Apple changes the sensor keys. As a result, it takes time to determine which SMC values correspond to the appropriate sensors. If anyone knows how to accurately match the sensors for Apple Silicon, please contact me.
-
-### App crash – what to do?
-First, ensure that you are using the latest version of Stats. There is a high chance that a fix preventing the crash has already been released. If you are already running the latest version, search both [open and closed issues](https://github.com/exelban/stats/issues?q=is%3Aissue). If the crash has already been reported, add new diagnostic information to the existing issue when comments are open instead of opening a duplicate. Otherwise, use the [bug report form](https://github.com/exelban/stats/issues/new?template=bug_report.yml) and include your Mac model, chip, macOS version and build, Stats version, steps to reproduce, and the complete crash report from Console.
-
-### Why my issue was closed without any response?
-Most probably because it's a duplicated issue and there is an answer to the question, report, or proposition. Please use a search by closed issues to get an answer.
-So, if your issue was closed without any response, most probably it already has a response.
-
-### External API
-Stats does not collect any telemetry or analytics. The only external requests it makes are to the following APIs:
-
-- https://api.mac-stats.com – For update checks
-- https://ip.mac-stats.com – For retrieving the public IPv4 and IPv6 addresses
-- https://api.github.com – Fallback for update checks
-
-If you have concerns about these requests, you can block these servers with a network filtering app such as Little Snitch. This disables update checks and prevents the Network module from displaying your public IP address.
-
-### How to contribute to the project?
-If you want to develop a new feature, or you've found something that doesn't work, the first step is to open an issue so the feature or problem can be discussed. Pull requests should only be opened for existing issues and after discussion; otherwise, they may be closed automatically. There are a few cases where this can be skipped: language changes, and contributors who have already made significant contributions and whose implementations align well with the project.
-
-## Open source, but not open contribution
-Stats is an open-source project: the full source code is available under the MIT license, and you are free to read it, learn from it, fork it, and build your own version of the app.
-
-However, it is not an open-contribution project. Stats is developed and maintained by a single person, and keeping the project stable and coherent takes priority over accepting every proposed change. Reviewing external code, testing it across different Macs and macOS versions, and maintaining it afterward often takes more time than writing it in the first place.
-
-For that reason, unsolicited pull requests are generally not accepted and may be closed without review. If you want to change or add something, please open an issue first so it can be discussed. The exceptions are translations and language fixes, which are always welcome, and contributions from people who have already made significant contributions to the project.
-
-The best ways to support the project are reporting bugs, improving translations, and proposing ideas through issues.
-
-## Supported languages
-- English
-- Polski
-- Українська
-- Русский
-- 中文 (简体) (thanks to [chenguokai](https://github.com/chenguokai), [Tai-Zhou](https://github.com/Tai-Zhou), and [Jerry](https://github.com/Jerry23011))
-- Türkçe (thanks to [yusufozgul](https://github.com/yusufozgul) and [setanarut](https://github.com/setanarut))
-- 한국어 (thanks to [escapeanaemia](https://github.com/escapeanaemia) and [iamhslee](https://github.com/iamhslee))
-- German (thanks to [natterstefan](https://github.com/natterstefan) and [aneitel](https://github.com/aneitel))
-- 中文 (繁體) (thanks to [iamch15542](https://github.com/iamch15542) and [jrthsr700tmax](https://github.com/jrthsr700tmax))
-- Spanish (thanks to [jcconca](https://github.com/jcconca))
-- Vietnamese (thanks to [HXD.VN](https://github.com/xuandung38))
-- French (thanks to [RomainLt](https://github.com/RomainLt))
-- Italian (thanks to [gmcinalli](https://github.com/gmcinalli))
-- Portuguese (Brazil) (thanks to [marcelochaves95](https://github.com/marcelochaves95) and [pedroserigatto](https://github.com/pedroserigatto))
-- Norwegian Bokmål (thanks to [rubjo](https://github.com/rubjo))
-- 日本語 (thanks to [treastrain](https://github.com/treastrain))
-- Portuguese (Portugal) (thanks to [AdamModus](https://github.com/AdamModus))
-- Czech (thanks to [mpl75](https://github.com/mpl75))
-- Magyar (thanks to [moriczr](https://github.com/moriczr))
-- Bulgarian (thanks to [zbrox](https://github.com/zbrox))
-- Romanian (thanks to [razluta](https://github.com/razluta))
-- Dutch (thanks to [ngohungphuc](https://github.com/ngohungphuc))
-- Hrvatski (thanks to [milotype](https://github.com/milotype))
-- Danish (thanks to [casperes1996](https://github.com/casperes1996) and [aleksanderbl29](https://github.com/aleksanderbl29))
-- Catalan (thanks to [davidalonso](https://github.com/davidalonso))
-- Indonesian (thanks to [yooody](https://github.com/yooody))
-- Hebrew (thanks to [BadSugar](https://github.com/BadSugar))
-- Slovenian (thanks to [zigapovhe](https://github.com/zigapovhe))
-- Greek (thanks to [sudoxcess](https://github.com/sudoxcess) and [vaionicle](https://github.com/vaionicle))
-- Persian (thanks to [ShawnAlisson](https://github.com/ShawnAlisson))
-- Slovenský (thanks to [martinbernat](https://github.com/martinbernat))
-- Thai (thanks to [apiphoomchu](https://github.com/apiphoomchu))
-- Estonian (thanks to [postylem](https://github.com/postylem))
-- Hindi (thanks to [patiljignesh](https://github.com/patiljignesh))
-- Finnish (thanks to [eightscrow](https://github.com/eightscrow))
-- Bengali (thanks to [adnan29979](https://github.com/adnan29979))
-- Tamil (thanks to [sabapathy7](https://github.com/sabapathy7))
-
-You can help by adding a new language or improving the existing translation.
+- `intervalMs` (default `1500`)
+- `showCpu` (`true`), `showGpu` (`true`), `showRam` (`true`), `showPower` (`true`)
+- `showTemp` (`false`), `showNet` (`false`), `showFan` (`false`), `showBattery` (`false`)
+- `probePath` (`""` — auto-discovers `stats-probe`)
 
 ## License
-[MIT License](https://github.com/exelban/stats/blob/master/LICENSE)
+
+MIT — see [LICENSE](LICENSE). Original macOS Stats inspiration by [exelban/stats](https://github.com/exelban/stats).

@@ -1,16 +1,16 @@
+# Rust
+/target/
+**/target/
+Cargo.lock
+
+# CMake / Qt build
+/app/build/
+**/build/
+*.user
+
+# Editor / OS
 .DS_Store
-
-Pods
-Carthage
-build
-xcuserdata
-
-Stats.dmg
-Stats.app
-create-dmg
-dSYMs.zip
-Stats.dmg.zip
-SMC/smc
-
-Cartfile.resolved
-web
+*.swp
+*.swo
+.vscode/
+.idea/

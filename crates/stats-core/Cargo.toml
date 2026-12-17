@@ -1,0 +1,14 @@
+[package]
+name = "stats-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Apple Silicon / Asahi Linux hardware telemetry engine, rolling accumulator, and Omarchy theme loader"
+
+[dependencies]
+jiff = "0.2"
+libc = "0.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
