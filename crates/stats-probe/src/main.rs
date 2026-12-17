@@ -2,12 +2,18 @@ use std::io::{self, Write};
 use std::thread;
 use std::time::Duration;
 
+use stats_core::fan_control::{
+    FanPreset, apply_battery_charge_limit, apply_fan_preset, probe_fan_control_status,
+};
 use stats_core::{CollectorEngine, run_live_verification, schema::TelemetrySnapshot};
 
 enum Mode {
     Once,
     Stream,
     Verify { samples: usize, interval_ms: u64 },
+    FanStatus,
+    FanSet(FanPreset),
+    ChargeLimit(u8),
 }
 
 struct Config {
@@ -36,6 +42,22 @@ fn parse_args() -> Result<Option<Config>, String> {
                     interval_ms: 400,
                 };
             }
+            "--fan-status" => cfg.mode = Mode::FanStatus,
+            "--fan" => {
+                let val = args
+                    .next()
+                    .ok_or_else(|| "--fan requires a preset (auto, 25, 50, 80, max, or <N>rpm)".to_string())?;
+                cfg.mode = Mode::FanSet(FanPreset::parse(&val)?);
+            }
+            "--charge-limit" => {
+                let val = args
+                    .next()
+                    .ok_or_else(|| "--charge-limit requires 80 or 100".to_string())?;
+                let limit: u8 = val
+                    .parse()
+                    .map_err(|_| format!("invalid --charge-limit: {val}"))?;
+                cfg.mode = Mode::ChargeLimit(limit);
+            }
             "--pretty" | "-p" => cfg.pretty = true,
             "--interval-ms" | "-i" => {
                 let val = args
@@ -61,13 +83,16 @@ fn parse_args() -> Result<Option<Config>, String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "stats-probe — Apple Silicon / Asahi Linux hardware telemetry collector\n\n\
+                    "stats-probe — Apple Silicon / Asahi Linux hardware telemetry & control\n\n\
                      USAGE:\n  \
                        stats-probe [OPTIONS]\n\n\
                      OPTIONS:\n  \
                        --once, -1             Emit a single JSON snapshot and exit (default)\n  \
                        --stream, -s           Continuously stream JSONL snapshots to stdout\n  \
                        --verify               Run live multi-sample hardware & accumulator verification\n  \
+                       --fan-status           Inspect Apple SMC fan speed, RPM presets, and kernel lock state\n  \
+                       --fan PRESET           Set SMC fan target: auto | 25 | 50 | 80 | max | <N>rpm\n  \
+                       --charge-limit 80|100  Set Apple SMC battery charge threshold via omarchy-battery-charge-limit\n  \
                        --interval-ms, -i MS   Sampling interval in ms for --stream (default: 1500)\n  \
                        --warmup-ms MS         Initial delta warmup in ms (default: 150)\n  \
                        --pretty, -p           Pretty-print JSON output\n  \
@@ -105,6 +130,39 @@ fn main() {
     };
 
     match cfg.mode {
+        Mode::FanStatus => {
+            let mut engine = CollectorEngine::new();
+            let snap = engine.sample();
+            let fc = probe_fan_control_status();
+            println!("Manual fan control: {} ({})", if fc.supported { "UNLOCKED" } else { "LOCKED" }, fc.reason);
+            for f in &snap.sensors.fans {
+                println!(
+                    "  {}: {} RPM (target {:?} | min {} | max {})",
+                    f.name, f.rpm, f.target_rpm, f.min_rpm, f.max_rpm
+                );
+                println!(
+                    "    Presets: 25%={} RPM | 50%={} RPM | 80%={} RPM | Max={} RPM",
+                    FanPreset::Percent(25).target_rpm(f.min_rpm, f.max_rpm),
+                    FanPreset::Percent(50).target_rpm(f.min_rpm, f.max_rpm),
+                    FanPreset::Percent(80).target_rpm(f.min_rpm, f.max_rpm),
+                    FanPreset::Max.target_rpm(f.min_rpm, f.max_rpm),
+                );
+            }
+        }
+        Mode::FanSet(preset) => match apply_fan_preset(preset) {
+            Ok(msg) => println!("{msg}"),
+            Err(e) => {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        },
+        Mode::ChargeLimit(limit) => match apply_battery_charge_limit(limit) {
+            Ok(msg) => println!("{msg}"),
+            Err(e) => {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        },
         Mode::Verify {
             samples,
             interval_ms,

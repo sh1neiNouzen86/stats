@@ -4,6 +4,7 @@ pub mod bluetooth;
 pub mod clock;
 pub mod cpu;
 pub mod disk;
+pub mod fan_control;
 pub mod gpu;
 pub mod network;
 pub mod ram;

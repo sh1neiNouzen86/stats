@@ -172,6 +172,7 @@ pub fn sample_sensors(gpu: &GpuStats) -> SensorsBundle {
             hottest_temp_c,
             hottest_temp_name,
             max_fan_rpm,
+            fan_control: crate::fan_control::probe_fan_control_status(),
             temperatures,
             powers,
             voltages,

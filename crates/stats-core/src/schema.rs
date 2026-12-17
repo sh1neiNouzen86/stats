@@ -254,11 +254,20 @@ pub struct SensorsStats {
     pub hottest_temp_c: Option<f64>,
     pub hottest_temp_name: String,
     pub max_fan_rpm: Option<u32>,
+    pub fan_control: FanControlStatus,
     pub temperatures: Vec<SensorReading>,
     pub powers: Vec<SensorReading>,
     pub voltages: Vec<SensorReading>,
     pub currents: Vec<SensorReading>,
     pub fans: Vec<FanReading>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FanControlStatus {
+    pub supported: bool,
+    pub writable: bool,
+    pub dt_manual_enabled: bool,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

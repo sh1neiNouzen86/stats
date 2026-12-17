@@ -12,6 +12,7 @@ use gpui::{
 use gpui_platform::application;
 use stats_core::CollectorEngine;
 use stats_core::accumulator::HistoryAccumulator;
+use stats_core::fan_control::{FanPreset, apply_battery_charge_limit, apply_fan_preset};
 use stats_core::schema::TelemetrySnapshot;
 use stats_core::theme::OmarchyTheme;
 
@@ -56,6 +57,8 @@ struct StatsDashboard {
     fahrenheit: bool,
     show_help: bool,
     tick_count: u64,
+    active_fan_preset: Option<FanPreset>,
+    control_message: Option<(String, bool)>, // (message, is_error)
 }
 
 impl StatsDashboard {
@@ -125,7 +128,58 @@ impl StatsDashboard {
             fahrenheit: false,
             show_help: false,
             tick_count: 1,
+            active_fan_preset: None,
+            control_message: None,
         }
+    }
+
+    fn apply_fan(&mut self, preset: FanPreset, cx: &mut Context<Self>) {
+        self.control_message = Some((format!("Applying fan preset: {}…", preset.label()), false));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { apply_fan_preset(preset) })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match res {
+                    Ok(msg) => {
+                        app.active_fan_preset = Some(preset);
+                        app.control_message = Some((msg, false));
+                        app.force_refresh(cx);
+                    }
+                    Err(err) => {
+                        app.control_message = Some((err, true));
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn apply_charge_limit(&mut self, limit: u8, cx: &mut Context<Self>) {
+        self.control_message = Some((format!("Setting SMC battery charge limit to {limit}%…"), false));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { apply_battery_charge_limit(limit) })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match res {
+                    Ok(msg) => {
+                        app.control_message = Some((msg, false));
+                        app.force_refresh(cx);
+                    }
+                    Err(err) => {
+                        app.control_message = Some((err, true));
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
     }
 
     fn force_refresh(&mut self, cx: &mut Context<Self>) {
@@ -358,10 +412,197 @@ impl Render for StatsDashboard {
             }
             ModuleTab::Network => views::render_network(&self.snapshot, &self.accumulator, &theme),
             ModuleTab::Battery => {
-                views::render_battery(&self.snapshot, &self.accumulator, &theme, self.fahrenheit)
+                let bat_view = views::render_battery(&self.snapshot, &self.accumulator, &theme, self.fahrenheit);
+                let cur_end = self.snapshot.battery.charge_end_threshold.unwrap_or(100);
+                let limit_bar = div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_3()
+                    .rounded(px(8.0))
+                    .bg(gpui_rgb(theme.surface))
+                    .border_1()
+                    .border_color(gpui_rgb(theme.border))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(gpui_rgb(theme.muted))
+                                    .child("SMC Battery Charge Limit (omarchy-battery-charge-limit)"),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .gap_2()
+                                    .children([
+                                        (80u8, "80% Preserve"),
+                                        (100u8, "100% Full"),
+                                    ].into_iter().map(|(lim, label)| {
+                                        let active_btn = cur_end == u32::from(lim);
+                                        div()
+                                            .id(gpui::SharedString::from(format!("charge-limit-{lim}")))
+                                            .px_3()
+                                            .py_1()
+                                            .rounded(px(6.0))
+                                            .bg(if active_btn {
+                                                gpui_rgba(theme.accent, 0.24)
+                                            } else {
+                                                gpui_rgba(theme.foreground, 0.08)
+                                            })
+                                            .border_1()
+                                            .border_color(if active_btn {
+                                                gpui_rgb(theme.accent)
+                                            } else {
+                                                gpui_rgb(theme.border)
+                                            })
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.apply_charge_limit(lim, cx);
+                                            }))
+                                            .text_xs()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(gpui_rgb(if active_btn { theme.accent } else { theme.foreground }))
+                                            .child(label)
+                                    })),
+                            ),
+                    )
+                    .children(self.control_message.as_ref().map(|(msg, is_err)| {
+                        div()
+                            .text_xs()
+                            .text_color(gpui_rgb(if *is_err { theme.red } else { theme.green }))
+                            .child(msg.clone())
+                    }));
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .w_full()
+                    .child(bat_view)
+                    .child(limit_bar)
+                    .into_any_element()
             }
             ModuleTab::Sensors => {
-                views::render_sensors(&self.snapshot, &self.accumulator, &theme, self.fahrenheit)
+                let sensors_view = views::render_sensors(&self.snapshot, &self.accumulator, &theme, self.fahrenheit);
+                let fc = &self.snapshot.sensors.fan_control;
+                let (min_rpm, max_rpm) = self
+                    .snapshot
+                    .sensors
+                    .fans
+                    .first()
+                    .map(|f| (f.min_rpm, f.max_rpm))
+                    .unwrap_or((1200, 7200));
+
+                let fan_ctrl_card = div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_3()
+                    .rounded(px(8.0))
+                    .bg(gpui_rgb(theme.surface))
+                    .border_1()
+                    .border_color(gpui_rgb(theme.border))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(gpui_rgb(theme.muted))
+                                    .child("Manual Fan Control (macsmc_hwmon)"),
+                            )
+                            .child(
+                                div()
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded(px(4.0))
+                                    .bg(if fc.supported {
+                                        gpui_rgba(theme.green, 0.20)
+                                    } else {
+                                        gpui_rgba(theme.yellow, 0.18)
+                                    })
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(gpui_rgb(if fc.supported { theme.green } else { theme.yellow }))
+                                    .child(if fc.supported { "Unlocked" } else { "Read-Only DTB" }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_2()
+                            .w_full()
+                            .children([
+                                (FanPreset::Auto, "Auto".to_string()),
+                                (FanPreset::Percent(25), format!("25% · {}", FanPreset::Percent(25).target_rpm(min_rpm, max_rpm))),
+                                (FanPreset::Percent(50), format!("50% · {}", FanPreset::Percent(50).target_rpm(min_rpm, max_rpm))),
+                                (FanPreset::Percent(80), format!("80% · {}", FanPreset::Percent(80).target_rpm(min_rpm, max_rpm))),
+                                (FanPreset::Max, format!("Max · {}", FanPreset::Max.target_rpm(min_rpm, max_rpm))),
+                            ].into_iter().enumerate().map(|(idx, (preset, label))| {
+                                let selected = self.active_fan_preset == Some(preset);
+                                div()
+                                    .id(gpui::SharedString::from(format!("fan-preset-{idx}")))
+                                    .flex_1()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .py_1p5()
+                                    .px_2()
+                                    .rounded(px(6.0))
+                                    .bg(if selected {
+                                        gpui_rgba(theme.accent, 0.24)
+                                    } else {
+                                        gpui_rgba(theme.foreground, 0.08)
+                                    })
+                                    .border_1()
+                                    .border_color(if selected {
+                                        gpui_rgb(theme.accent)
+                                    } else {
+                                        gpui_rgb(theme.border)
+                                    })
+                                    .hover(|s| s.bg(gpui_rgba(theme.accent, 0.16)))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.apply_fan(preset, cx);
+                                    }))
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(gpui_rgb(if selected { theme.accent } else { theme.foreground }))
+                                    .child(label)
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(gpui_rgb(theme.muted))
+                            .child(fc.reason.clone()),
+                    )
+                    .children(self.control_message.as_ref().map(|(msg, is_err)| {
+                        div()
+                            .text_xs()
+                            .text_color(gpui_rgb(if *is_err { theme.red } else { theme.green }))
+                            .child(msg.clone())
+                    }));
+
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .w_full()
+                    .child(fan_ctrl_card)
+                    .child(sensors_view)
+                    .into_any_element()
             }
             ModuleTab::Bluetooth => views::render_bluetooth(&self.snapshot, &theme),
             ModuleTab::Clock => views::render_clock(&self.snapshot, &theme),

@@ -8,8 +8,10 @@ ColumnLayout {
   property var sensors: ({})
   property var powerHistory: []
   property var strings: null
+  signal fanPresetRequested(string preset)
   readonly property color muted: Util.alpha(Commons.Color.popups.text, 0.6)
   readonly property color panelBg: Util.alpha(Commons.Color.popups.text, 0.06)
+  readonly property var fanCtrl: root.sensors.fan_control || ({})
 
   spacing: Style.space(8)
 
@@ -81,6 +83,57 @@ ColumnLayout {
           value: Number(modelData.pct || 0)
         }
       }
+    }
+
+    // Preset row: Auto / 25% / 50% / 80% / Max
+    RowLayout {
+      visible: (root.sensors.fans || []).length > 0
+      Layout.fillWidth: true
+      spacing: Style.space(4)
+
+      Repeater {
+        model: [
+          { id: "auto", label: "Auto" },
+          { id: "25", label: "25%" },
+          { id: "50", label: "50%" },
+          { id: "80", label: "80%" },
+          { id: "max", label: "Max" }
+        ]
+        delegate: Rectangle {
+          required property var modelData
+          Layout.fillWidth: true
+          implicitHeight: pTxt.implicitHeight + Style.space(6)
+          radius: Math.min(4, Style.cornerRadius)
+          color: pHover.containsMouse ? Util.alpha(Commons.Color.accent, 0.22) : root.panelBg
+          opacity: root.fanCtrl.supported ? 1.0 : 0.65
+
+          PlainText {
+            id: pTxt
+            anchors.centerIn: parent
+            text: modelData.label
+            color: root.fanCtrl.supported ? Commons.Color.accent : root.muted
+            font.bold: true
+            font.pixelSize: Style.font.bodySmall
+          }
+
+          MouseArea {
+            id: pHover
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.fanPresetRequested(modelData.id)
+          }
+        }
+      }
+    }
+
+    PlainText {
+      visible: (root.sensors.fans || []).length > 0 && String(root.fanCtrl.reason || "").length > 0
+      Layout.fillWidth: true
+      wrapMode: Text.WordWrap
+      text: String(root.fanCtrl.reason || "")
+      color: root.muted
+      font.pixelSize: Style.font.caption
     }
   }
 

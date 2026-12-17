@@ -86,6 +86,17 @@ Panel {
     }
   }
 
+  function applyFanPreset(preset) {
+    var allowed = { "auto": true, "25": true, "50": true, "80": true, "max": true }
+    if (!allowed[preset]) return
+    var cmd = "sh -c 'p=$(command -v stats-probe || echo \"$HOME/.local/bin/stats-probe\"); msg=$(\"$p\" --fan " + preset + " 2>&1) || omarchy-notification-send \"Stats Fan Control\" \"$msg\"'"
+    if (root.bar && typeof root.bar.run === "function") {
+      root.bar.run(cmd)
+    } else {
+      Quickshell.execDetached(["sh", "-c", "p=$(command -v stats-probe || echo \"$HOME/.local/bin/stats-probe\"); \"$p\" --fan " + preset])
+    }
+  }
+
   function launchDashboard() {
     popupOpen = false
     if (root.bar && typeof root.bar.run === "function") {
@@ -442,6 +453,7 @@ Panel {
           sensors: root.snapshot.sensors || ({})
           powerHistory: root.powerHistory
           strings: strings
+          onFanPresetRequested: function(preset) { root.applyFanPreset(preset) }
         }
         StatsUi.BluetoothTab {
           Layout.fillWidth: true

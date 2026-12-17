@@ -55,6 +55,25 @@ Stream live JSONL telemetry:
 stats-probe --stream --interval-ms 1000
 ```
 
+## Apple SMC Fan Control & Battery Charge Limit
+
+```bash
+# Inspect fan RPM, preset targets, and kernel lock state
+stats-probe --fan-status
+
+# Set fan target across all Apple SMC fans (auto | 25 | 50 | 80 | max | <N>rpm)
+stats-probe --fan max
+stats-probe --fan 80
+stats-probe --fan auto
+
+# Set Apple SMC battery charge threshold via omarchy-battery-charge-limit
+stats-probe --charge-limit 80
+stats-probe --charge-limit 100
+```
+
+> **Note on `linux-aurora` / `macsmc-hwmon` manual fan control:**
+> `macsmc-hwmon` exposes writable `fan<N>_target` (`0644`, where `0` = SMC auto and positive RPM = manual target) only when the booted DeviceTree node `/soc/smc@.../hwmon/fan-F0Ac` includes the boolean property `apple,fan-manual-control;`. On stock `linux-aurora` DTBs where `apple,fan-manual-control` is omitted, `fan1_target` is read-only (`0444`), and both `omarchy-stats` and `stats-probe` report the exact kernel lock state clearly. Once enabled in the DTB (and reloaded via `update-m1n1`), the **Auto / 25% / 50% / 80% / Max** buttons in `omarchy-stats` and the bar popup work automatically.
+
 ## GPUI Dashboard Shortcuts (`omarchy-stats`)
 
 | Key | Action |
