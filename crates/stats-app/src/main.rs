@@ -59,7 +59,7 @@ struct StatsDashboard {
 }
 
 impl StatsDashboard {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(initial_tab: ModuleTab, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut engine = CollectorEngine::new();
         // Seed counters + take initial live sample
         let _ = engine.sample();
@@ -120,7 +120,7 @@ impl StatsDashboard {
             snapshot: initial,
             accumulator,
             theme: OmarchyTheme::load_live(),
-            active_tab: ModuleTab::Overview,
+            active_tab: initial_tab,
             paused: false,
             fahrenheit: false,
             show_help: false,
@@ -549,7 +549,30 @@ fn main() {
         return;
     }
 
-    application().run(|cx: &mut App| {
+    let mut initial_tab = ModuleTab::Overview;
+    let mut i = 0;
+    while i < args.len() {
+        if (args[i] == "--tab" || args[i] == "-t") && i + 1 < args.len() {
+            initial_tab = match args[i + 1].to_ascii_lowercase().as_str() {
+                "0" | "overview" => ModuleTab::Overview,
+                "1" | "cpu" => ModuleTab::Cpu,
+                "2" | "gpu" => ModuleTab::Gpu,
+                "3" | "ram" | "memory" => ModuleTab::Ram,
+                "4" | "disk" => ModuleTab::Disk,
+                "5" | "net" | "network" => ModuleTab::Network,
+                "6" | "bat" | "battery" => ModuleTab::Battery,
+                "7" | "sensors" | "fan" => ModuleTab::Sensors,
+                "8" | "bt" | "bluetooth" => ModuleTab::Bluetooth,
+                "9" | "clock" => ModuleTab::Clock,
+                _ => ModuleTab::Overview,
+            };
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+
+    application().run(move |cx: &mut App| {
         cx.bind_keys([
             KeyBinding::new("q", QuitApp, None),
             KeyBinding::new("escape", QuitApp, None),
@@ -583,15 +606,21 @@ fn main() {
         .detach();
 
         let bounds = Bounds::centered(None, size(px(1100.0), px(720.0)), cx);
-        cx.open_window(
+        let task = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 app_id: Some("omarchy-stats".to_string()),
                 ..Default::default()
             },
-            |window, cx| cx.new(|cx| StatsDashboard::new(window, cx)),
-        )
-        .detach_and_log_err(cx);
+            move |window, cx| cx.new(|cx| StatsDashboard::new(initial_tab, window, cx)),
+        );
+        cx.spawn(async move |cx| {
+            if let Err(err) = task.await {
+                eprintln!("omarchy-stats: open_window failed: {err:#}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
 
         cx.activate(true);
     });
