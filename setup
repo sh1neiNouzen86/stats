@@ -8,7 +8,7 @@ root="$(cd "$(dirname "$0")" && pwd)"
 prefix="${PREFIX:-$HOME/.local}"
 
 echo "Building stats-probe and omarchy-stats (release)..."
-cargo build --release --manifest-path "$root/Cargo.toml" --workspace
+cargo build --release --locked --manifest-path "$root/Cargo.toml" --workspace
 
 install -Dm755 "$root/target/release/stats-probe" "$prefix/bin/stats-probe"
 install -Dm755 "$root/target/release/omarchy-stats" "$prefix/bin/omarchy-stats"

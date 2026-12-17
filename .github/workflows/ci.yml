@@ -8,14 +8,27 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  rust:
-    name: Build, clippy & test (Rust)
-    runs-on: ubuntu-latest
+  check:
+    name: Plugin & Rust (aarch64)
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Linux Wayland/X11/Font dependencies for GPUI
+      - name: Validate Omarchy plugin
+        run: |
+          set -euo pipefail
+          test -f manifest.json && test -f README.md && test -f LICENSE && test -f preview.png
+          jq -e '.schemaVersion == 1 and (.id | length > 0 and (startswith("omarchy.") | not))' manifest.json >/dev/null
+          while IFS= read -r ep; do test -f "$ep"; done < <(jq -r '.entryPoints | to_entries[] | .value' manifest.json)
+          for f in i18n/*.json; do jq -e . "$f" >/dev/null; done
+          ! grep -rnE '(^|[^A-Za-z0-9_.])Color\.' Panel.qml components/
+
+      - name: Install GPUI Linux dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -26,11 +39,10 @@ jobs:
         with:
           components: clippy
 
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+      - uses: Swatinem/rust-cache@v2
 
-      - name: Test stats-core & stats-probe
-        run: cargo test -p stats-core -p stats-probe
-
-      - name: Check GPUI dashboard build
-        run: cargo check -p omarchy-stats
+      - name: Clippy, test & check
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --locked -p stats-core -p stats-probe
+          cargo check --locked -p omarchy-stats
