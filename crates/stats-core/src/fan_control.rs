@@ -1,11 +1,12 @@
 use std::fs;
-use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use crate::schema::FanControlStatus;
 use crate::system::read_trimmed;
+
+const TRUSTED_FAN_HELPER_PATH: &str = "/usr/lib/omarchy-stats/omarchy-stats-fan-helper";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FanPreset {
@@ -70,6 +71,7 @@ impl FanPreset {
 
 #[derive(Debug, Clone)]
 struct FanNode {
+    index: u8,
     name: String,
     target_path: PathBuf,
     min_rpm: u32,
@@ -106,6 +108,13 @@ fn find_macsmc_fan_nodes() -> Vec<FanNode> {
 
         for fname in target_files {
             let prefix = fname.trim_end_matches("_target");
+            let Some(index) = prefix
+                .strip_prefix("fan")
+                .and_then(|n| n.parse::<u8>().ok())
+                .filter(|&n| (1..=8).contains(&n))
+            else {
+                continue;
+            };
             let target_path = dir.join(&fname);
             let mode = fs::metadata(&target_path)
                 .map(|m| m.mode() & 0o777)
@@ -115,6 +124,7 @@ fn find_macsmc_fan_nodes() -> Vec<FanNode> {
             let name = read_trimmed(&format!("{}/{}_label", dir.display(), prefix))
                 .unwrap_or_else(|| prefix.to_string());
             nodes.push(FanNode {
+                index,
                 name,
                 target_path,
                 min_rpm,
@@ -124,6 +134,39 @@ fn find_macsmc_fan_nodes() -> Vec<FanNode> {
         }
     }
     nodes
+}
+
+fn is_trusted_root_binary(path: &Path) -> bool {
+    if !path.is_absolute() {
+        return false;
+    }
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !meta.file_type().is_file() {
+        return false;
+    }
+    if meta.uid() != 0 || (meta.mode() & 0o022) != 0 || (meta.mode() & 0o111) == 0 {
+        return false;
+    }
+    for ancestor in path.ancestors().skip(1) {
+        let Ok(ameta) = fs::symlink_metadata(ancestor) else {
+            return false;
+        };
+        if !ameta.file_type().is_dir() || ameta.uid() != 0 || (ameta.mode() & 0o022) != 0 {
+            return false;
+        }
+    }
+    true
+}
+
+fn find_trusted_fan_helper() -> Option<PathBuf> {
+    let p = Path::new(TRUSTED_FAN_HELPER_PATH);
+    if is_trusted_root_binary(p) {
+        Some(p.to_path_buf())
+    } else {
+        None
+    }
 }
 
 pub fn probe_fan_control_status() -> FanControlStatus {
@@ -142,6 +185,7 @@ pub fn probe_fan_control_status() -> FanControlStatus {
     let direct_user_writable = nodes
         .iter()
         .all(|n| fs::OpenOptions::new().write(true).open(&n.target_path).is_ok());
+    let has_helper = find_trusted_fan_helper().is_some();
 
     if !any_writable_mode {
         FanControlStatus {
@@ -160,12 +204,19 @@ pub fn probe_fan_control_status() -> FanControlStatus {
             dt_manual_enabled: true,
             reason: "Unlocked (direct sysfs fan control ready)".to_string(),
         }
+    } else if has_helper {
+        FanControlStatus {
+            supported: true,
+            writable: false,
+            dt_manual_enabled: true,
+            reason: "Unlocked in kernel (uses narrow pkexec omarchy-stats-fan-helper)".to_string(),
+        }
     } else {
         FanControlStatus {
             supported: true,
             writable: false,
             dt_manual_enabled: true,
-            reason: "Unlocked in kernel (uses pkexec/root to write fan_target)".to_string(),
+            reason: "Unlocked in kernel (install root-owned /usr/lib/omarchy-stats/omarchy-stats-fan-helper to elevate)".to_string(),
         }
     }
 }
@@ -194,11 +245,12 @@ pub fn apply_fan_preset(preset: FanPreset) -> Result<String, String> {
         let payload = format!("{rpm}\n");
 
         // Try direct write first (works if running as root or with a udev rule),
-        // otherwise invoke Omarchy's polkit agent via pkexec tee.
+        // otherwise elevate via the narrow, root-owned `omarchy-stats-fan-helper`
+        // that validates fan index and kernel [min, max] bounds at the privilege boundary.
         let write_res = match fs::write(&node.target_path, &payload) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-                write_via_pkexec(&node.target_path, &payload)
+                write_via_helper(node.index, rpm)
             }
             Err(e) => Err(format!("write {} failed: {e}", node.target_path.display())),
         };
@@ -220,8 +272,8 @@ pub fn apply_battery_charge_limit(limit: u8) -> Result<String, String> {
         return Err("Apple SMC charge limit supports 80 or 100.".to_string());
     }
     let helper = Path::new("/usr/bin/omarchy-battery-charge-limit");
-    if !helper.exists() {
-        return Err("omarchy-battery-charge-limit not installed.".to_string());
+    if !is_trusted_root_binary(helper) {
+        return Err("omarchy-battery-charge-limit not installed as a root-owned binary.".to_string());
     }
 
     let is_root = unsafe { libc::geteuid() } == 0;
@@ -247,30 +299,32 @@ pub fn apply_battery_charge_limit(limit: u8) -> Result<String, String> {
     }
 }
 
-fn write_via_pkexec(path: &Path, payload: &str) -> Result<(), String> {
-    let mut child = Command::new("pkexec")
-        .args(["/usr/bin/tee", &path.to_string_lossy()])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("failed to spawn pkexec: {e}"))?;
+fn write_via_helper(fan_index: u8, rpm: u32) -> Result<(), String> {
+    let helper = find_trusted_fan_helper().ok_or_else(|| {
+        "Privileged fan control requires the root-owned helper at /usr/lib/omarchy-stats/omarchy-stats-fan-helper (install via packaging/PKGBUILD or see README.md).".to_string()
+    })?;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(payload.as_bytes())
-            .map_err(|e| format!("failed to write to pkexec stdin: {e}"))?;
+    let is_root = unsafe { libc::geteuid() } == 0;
+    let output = if is_root {
+        Command::new(&helper)
+            .arg(fan_index.to_string())
+            .arg(rpm.to_string())
+            .output()
+    } else {
+        Command::new("pkexec")
+            .arg(&helper)
+            .arg(fan_index.to_string())
+            .arg(rpm.to_string())
+            .output()
     }
+    .map_err(|e| format!("failed to invoke {}: {e}", helper.display()))?;
 
-    let out = child
-        .wait_with_output()
-        .map_err(|e| format!("failed waiting for pkexec: {e}"))?;
-    if out.status.success() {
+    if output.status.success() {
         Ok(())
     } else {
-        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         Err(if stderr.is_empty() {
-            format!("pkexec tee {} failed ({})", path.display(), out.status)
+            format!("{} exited with {}", helper.display(), output.status)
         } else {
             stderr
         })
@@ -326,5 +380,16 @@ mod tests {
         assert_eq!(FanPreset::Percent(50).target_rpm(1199, 7199), 4199);
         assert_eq!(FanPreset::Percent(80).target_rpm(1199, 7199), 5999);
         assert_eq!(FanPreset::Max.target_rpm(1199, 7199), 7199);
+    }
+
+    #[test]
+    fn rejects_non_root_or_missing_helper_paths() {
+        let tmp = std::env::temp_dir().join(format!("stats-untrusted-helper-{}", std::process::id()));
+        let _ = fs::write(&tmp, b"#!/bin/sh\n");
+        if unsafe { libc::geteuid() } != 0 {
+            assert!(!is_trusted_root_binary(&tmp));
+        }
+        let _ = fs::remove_file(&tmp);
+        assert!(!is_trusted_root_binary(Path::new("/nonexistent/omarchy-stats-fan-helper")));
     }
 }

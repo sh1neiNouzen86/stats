@@ -3,6 +3,7 @@ members = [
     "crates/stats-core",
     "crates/stats-probe",
     "crates/stats-app",
+    "crates/stats-fan-helper",
 ]
 resolver = "2"
 

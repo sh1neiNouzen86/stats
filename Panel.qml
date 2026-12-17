@@ -89,21 +89,22 @@ Panel {
   function applyFanPreset(preset) {
     var allowed = { "auto": true, "25": true, "50": true, "80": true, "max": true }
     if (!allowed[preset]) return
-    var cmd = "sh -c 'p=$(command -v stats-probe || echo \"$HOME/.local/bin/stats-probe\"); msg=$(\"$p\" --fan " + preset + " 2>&1) || omarchy-notification-send \"Stats Fan Control\" \"$msg\"'"
-    if (root.bar && typeof root.bar.run === "function") {
-      root.bar.run(cmd)
-    } else {
-      Quickshell.execDetached(["sh", "-c", "p=$(command -v stats-probe || echo \"$HOME/.local/bin/stats-probe\"); \"$p\" --fan " + preset])
-    }
+    Quickshell.execDetached([
+      "sh",
+      "-c",
+      'p=$(command -v stats-probe || echo "$HOME/.local/bin/stats-probe"); msg=$("$p" --fan "$1" 2>&1) || omarchy-notification-send "Stats Fan Control" "$msg"',
+      "_",
+      preset
+    ])
   }
 
   function launchDashboard() {
     popupOpen = false
-    if (root.bar && typeof root.bar.run === "function") {
-      root.bar.run("sh -c 'command -v omarchy-stats >/dev/null && exec omarchy-stats || exec \"$HOME/.local/bin/omarchy-stats\"'")
-    } else {
-      Quickshell.execDetached(["sh", "-c", "command -v omarchy-stats >/dev/null && exec omarchy-stats || exec \"$HOME/.local/bin/omarchy-stats\""])
-    }
+    Quickshell.execDetached([
+      "sh",
+      "-c",
+      'command -v omarchy-stats >/dev/null && exec omarchy-stats || exec "$HOME/.local/bin/omarchy-stats"'
+    ])
   }
 
   function resolveProbeCommand() {
@@ -111,10 +112,10 @@ Panel {
     if (root.configuredProbePath.length > 0) {
       return [root.configuredProbePath, "--stream", "--interval-ms", ms]
     }
-    var pluginDir = Qt.resolvedUrl(".").toString().replace(/^file:\/\//, "")
-    var script = "for p in \"$(command -v stats-probe 2>/dev/null)\" \"$HOME/.local/bin/stats-probe\" \"" + pluginDir + "target/release/stats-probe\"; do " +
-                 "if [ -n \"$p\" ] && [ -x \"$p\" ]; then exec \"$p\" --stream --interval-ms " + ms + "; fi; done; exit 127"
-    return ["sh", "-c", script]
+    var pluginDir = decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^file:\/\//, ""))
+    var script = 'for p in "$(command -v stats-probe 2>/dev/null)" "$HOME/.local/bin/stats-probe" "$1/target/release/stats-probe"; do ' +
+                 'if [ -n "$p" ] && [ -x "$p" ]; then exec "$p" --stream --interval-ms "$2"; fi; done; exit 127'
+    return ["sh", "-c", script, "_", pluginDir, ms]
   }
 
   function ingestLine(line) {

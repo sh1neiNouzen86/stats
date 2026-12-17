@@ -1,5 +1,9 @@
 # Maintainer: sh1neiNouzen86 <https://github.com/sh1neiNouzen86/stats>
 # Inspired by exelban/stats (https://github.com/exelban/stats) — please star the original!
+#
+# Builds directly from the verified local repository checkout (no unverified
+# remote tag archive). Run from the checked-out repository:
+#   cd packaging && makepkg -si
 
 pkgname=omarchy-stats
 pkgver=0.1.0
@@ -24,36 +28,49 @@ optdepends=(
 )
 makedepends=(
   'cargo'
+  'git'
   'pkgconf'
   'vulkan-headers'
 )
-source=("${pkgname}-${pkgver}.tar.gz::https://github.com/sh1neiNouzen86/stats/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('SKIP')
+source=()
+sha256sums=()
 
 prepare() {
-  cd "stats-${pkgver}"
+  local repo_root="$startdir/.."
+  if [[ ! -f "$repo_root/Cargo.toml" || ! -f "$repo_root/Cargo.lock" ]]; then
+    echo "error: run makepkg from packaging/ inside a verified checkout of stats" >&2
+    return 1
+  fi
+
+  rm -rf "$srcdir/$pkgname-$pkgver"
+  mkdir -p "$srcdir/$pkgname-$pkgver"
+  git -C "$repo_root" archive --format=tar HEAD | tar -x -C "$srcdir/$pkgname-$pkgver"
+
+  cd "$srcdir/$pkgname-$pkgver"
   export RUSTUP_TOOLCHAIN=stable
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
-  cd "stats-${pkgver}"
+  cd "$srcdir/$pkgname-$pkgver"
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
   cargo build --frozen --release --workspace
 }
 
 check() {
-  cd "stats-${pkgver}"
+  cd "$srcdir/$pkgname-$pkgver"
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
-  cargo test --frozen -p stats-core -p stats-probe
+  cargo test --frozen -p stats-core -p stats-probe -p omarchy-stats-fan-helper
 }
 
 package() {
-  cd "stats-${pkgver}"
+  cd "$srcdir/$pkgname-$pkgver"
   install -Dm755 target/release/stats-probe "$pkgdir/usr/bin/stats-probe"
   install -Dm755 target/release/omarchy-stats "$pkgdir/usr/bin/omarchy-stats"
+  install -Dm755 target/release/omarchy-stats-fan-helper "$pkgdir/usr/lib/omarchy-stats/omarchy-stats-fan-helper"
+  install -Dm644 share/io.github.sh1neinouzen86.stats.fan.policy "$pkgdir/usr/share/polkit-1/actions/io.github.sh1neinouzen86.stats.fan.policy"
   install -Dm644 share/omarchy-stats.desktop "$pkgdir/usr/share/applications/omarchy-stats.desktop"
   install -Dm644 share/omarchy-stats.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/omarchy-stats.svg"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"

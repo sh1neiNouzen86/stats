@@ -35,8 +35,8 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           STAGE="dist/omarchy-stats-${TAG}-aarch64-unknown-linux-gnu"
           mkdir -p "$STAGE/share"
-          cp target/release/stats-probe target/release/omarchy-stats "$STAGE/"
-          cp share/omarchy-stats.desktop share/omarchy-stats.svg "$STAGE/share/"
+          cp target/release/stats-probe target/release/omarchy-stats target/release/omarchy-stats-fan-helper "$STAGE/"
+          cp share/omarchy-stats.desktop share/omarchy-stats.svg share/io.github.sh1neinouzen86.stats.fan.policy "$STAGE/share/"
           cp LICENSE README.md "$STAGE/"
           tar -C "$STAGE" -czf "dist/omarchy-stats-${TAG}-aarch64-unknown-linux-gnu.tar.gz" .
           rm -rf "$STAGE"

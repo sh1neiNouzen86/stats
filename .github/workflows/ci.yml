@@ -44,5 +44,5 @@ jobs:
       - name: Clippy, test & check
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --locked -p stats-core -p stats-probe
+          cargo test --locked -p stats-core -p stats-probe -p omarchy-stats-fan-helper
           cargo check --locked -p omarchy-stats

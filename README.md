@@ -21,6 +21,7 @@ A native system monitor built specifically for **Apple Silicon MacBooks** runnin
 | **Telemetry Engine** | `crates/stats-core` | Rust | Shared Apple Silicon / Omarchy collectors, rolling `HistoryAccumulator`, live hardware verifier, SMC fan/battery control, and Omarchy `colors.toml` theme loader |
 | **Streaming Probe CLI** | `crates/stats-probe` | Rust | Single-process JSONL telemetry stream (`stats-probe --stream`), one-shot snapshots (`--once`), live hardware self-test (`--verify`), and SMC fan/battery controls |
 | **Desktop Dashboard** | `crates/stats-app` (`omarchy-stats`) | Rust + **GPUI** | GPU-accelerated native Wayland/Vulkan dashboard with live Omarchy theming, vector sparklines, and keyboard-first navigation |
+| **Fan Privilege Helper** | `crates/stats-fan-helper` | Rust (`std`-only) | Narrow root-owned helper validating `macsmc_hwmon` fan index (`1..=8`) and kernel `[min, max]` RPM bounds at the privilege boundary |
 | **Omarchy Bar Plugin** | `manifest.json`, `Panel.qml`, `components/` | Quickshell QML | Modular `exelban/stats`-style live bar pills and tabbed popup cards for `omarchy-shell` |
 
 ## Covered Modules
@@ -72,7 +73,7 @@ install -Dm644 share/omarchy-stats.svg ~/.local/share/icons/hicolor/scalable/app
 
 ### Option 3: Arch / Omarchy Package (`PKGBUILD`)
 
-A ready-to-build Arch `PKGBUILD` is included in [`packaging/PKGBUILD`](packaging/PKGBUILD):
+A ready-to-build Arch `PKGBUILD` is included in [`packaging/PKGBUILD`](packaging/PKGBUILD). It builds directly from your verified local repository checkout (`git archive HEAD` + `cargo build --frozen`, with no unverified remote download or `SKIP` checksum) and also installs the root-owned narrow fan control helper (`/usr/lib/omarchy-stats/omarchy-stats-fan-helper`) and its Polkit policy:
 
 ```bash
 cd packaging
@@ -135,7 +136,9 @@ stats-probe --charge-limit 100
 ## Permissions & Security
 
 - **Offline & zero telemetry:** Neither the bar plugin, `stats-probe`, nor `omarchy-stats` makes any outbound network requests. All hardware metrics are read locally from `/proc` and `/sys`.
-- **Interactive elevation only on explicit control action:** Monitoring runs strictly unprivileged. Privilege elevation (`pkexec`) is only invoked when you explicitly trigger a manual Apple SMC fan target or battery charge limit change, and only writes validated numeric RPM values to discovered `macsmc_hwmon` `fan*_target` sysfs paths or invokes Omarchy's own `/usr/bin/omarchy-battery-charge-limit`.
+- **Interactive elevation only via narrow root-owned helpers:** Monitoring runs strictly unprivileged. Privilege elevation (`pkexec`) is only invoked when you explicitly trigger a manual Apple SMC fan target or battery charge limit change:
+  - **Fan control** invokes only the narrow, root-owned binary `/usr/lib/omarchy-stats/omarchy-stats-fan-helper` (`crates/stats-fan-helper`, installed by `packaging/PKGBUILD` with `share/io.github.sh1neinouzen86.stats.fan.policy`). Unprivileged callers pass only `<fan_index:1-8>` and `<rpm>`—never a file path or arbitrary payload. The helper itself locates `macsmc_hwmon` under `/sys/devices/`, rejects symlinks, enforces `rpm == 0` (SMC auto) or kernel-reported `[fan<N>_min, fan<N>_max]` bounds at the privilege boundary, and never elevates a general-purpose file writer such as `tee`.
+  - **Battery charge limit** invokes only Omarchy's own root-owned `/usr/bin/omarchy-battery-charge-limit` with `80` or `100`.
 - **Does not touch user config without consent:** `./setup` only installs binaries and desktop assets into `$PREFIX` (`~/.local` by default).
 
 ## GPUI Dashboard Shortcuts (`omarchy-stats`)
