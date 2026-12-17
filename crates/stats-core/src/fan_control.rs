@@ -74,6 +74,7 @@ struct FanNode {
     index: u8,
     name: String,
     target_path: PathBuf,
+    prior_rpm: u32,
     min_rpm: u32,
     max_rpm: u32,
     mode: u32,
@@ -119,6 +120,7 @@ fn find_macsmc_fan_nodes() -> Vec<FanNode> {
             let mode = fs::metadata(&target_path)
                 .map(|m| m.mode() & 0o777)
                 .unwrap_or(0);
+            let prior_rpm = read_u32(&dir, &fname).unwrap_or(0);
             let min_rpm = read_u32(&dir, &format!("{prefix}_min")).unwrap_or(1200);
             let max_rpm = read_u32(&dir, &format!("{prefix}_max")).unwrap_or(6000);
             let name = read_trimmed(&format!("{}/{}_label", dir.display(), prefix))
@@ -127,6 +129,7 @@ fn find_macsmc_fan_nodes() -> Vec<FanNode> {
                 index,
                 name,
                 target_path,
+                prior_rpm,
                 min_rpm,
                 max_rpm,
                 mode,
@@ -221,9 +224,137 @@ pub fn probe_fan_control_status() -> FanControlStatus {
     }
 }
 
+fn fmt_state(rpm: u32) -> String {
+    if rpm == 0 {
+        "auto (0)".to_string()
+    } else {
+        format!("manual ({rpm} RPM)")
+    }
+}
+
+fn apply_direct_with_recovery<F>(
+    nodes: &[FanNode],
+    preset: FanPreset,
+    mut writer: F,
+) -> Result<String, String>
+where
+    F: FnMut(&Path, u32) -> Result<(), String>,
+{
+    if preset == FanPreset::Auto {
+        // Recovery action: attempt to restore automatic control on every fan independently.
+        let mut states = Vec::with_capacity(nodes.len());
+        let mut had_error = false;
+        for node in nodes {
+            match writer(&node.target_path, 0) {
+                Ok(()) => states.push(format!("{}: Auto (SMC)", node.name)),
+                Err(e) => {
+                    had_error = true;
+                    states.push(format!(
+                        "{}: failed to restore auto ({e}; remains {})",
+                        node.name,
+                        fmt_state(node.prior_rpm)
+                    ));
+                }
+            }
+        }
+        return if had_error {
+            Err(format!(
+                "Partial restore to automatic control — resulting state: {}",
+                states.join("; ")
+            ))
+        } else {
+            Ok(states.join(", "))
+        };
+    }
+
+    let targets: Vec<u32> = nodes
+        .iter()
+        .map(|n| preset.target_rpm(n.min_rpm, n.max_rpm))
+        .collect();
+
+    let mut succeeded: Vec<usize> = Vec::new();
+    let mut failure: Option<(usize, String)> = None;
+
+    for (i, node) in nodes.iter().enumerate() {
+        match writer(&node.target_path, targets[i]) {
+            Ok(()) => succeeded.push(i),
+            Err(e) => {
+                failure = Some((i, e));
+                break;
+            }
+        }
+    }
+
+    let Some((failed_pos, fail_err)) = failure else {
+        let applied: Vec<String> = nodes
+            .iter()
+            .enumerate()
+            .map(|(i, n)| format!("{}: {} RPM ({})", n.name, targets[i], preset.label()))
+            .collect();
+        return Ok(applied.join(", "));
+    };
+
+    // Roll back any earlier fan written before the failure.
+    let mut rollback_notes: Vec<(usize, String)> = Vec::new();
+    for &idx in succeeded.iter().rev() {
+        let node = &nodes[idx];
+        match writer(&node.target_path, node.prior_rpm) {
+            Ok(()) => rollback_notes.push((
+                idx,
+                format!("rolled back to {}", fmt_state(node.prior_rpm)),
+            )),
+            Err(rb_err) => {
+                if node.prior_rpm != 0 && writer(&node.target_path, 0).is_ok() {
+                    rollback_notes.push((
+                        idx,
+                        "prior target restore failed; restored to auto (0)".to_string(),
+                    ));
+                } else {
+                    rollback_notes.push((
+                        idx,
+                        format!(
+                            "REMAINS IN {} (rollback failed: {rb_err})",
+                            fmt_state(targets[idx])
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+
+    let mut summary = Vec::with_capacity(nodes.len());
+    for (i, node) in nodes.iter().enumerate() {
+        if i == failed_pos {
+            summary.push(format!(
+                "{}: write failed ({fail_err}); unchanged at {}",
+                node.name,
+                fmt_state(node.prior_rpm)
+            ));
+        } else if let Some((_, note)) = rollback_notes.iter().find(|(k, _)| *k == i) {
+            summary.push(format!("{}: {note}", node.name));
+        } else {
+            summary.push(format!(
+                "{}: untouched at {}",
+                node.name,
+                fmt_state(node.prior_rpm)
+            ));
+        }
+    }
+
+    Err(format!(
+        "Preset {} aborted — resulting state: {}. Run `stats-probe --fan auto` to restore automatic control on all fans.",
+        preset.label(),
+        summary.join("; ")
+    ))
+}
+
 /// Applies a fan preset across all Apple SMC fans using the `macsmc_hwmon` kernel ABI:
 /// writing `0` to `fan<N>_target` restores SMC automatic mode (`macsmc_hwmon_fan_auto`);
 /// writing a positive RPM switches to manual mode (`macsmc_hwmon_fan_manual`) at that target RPM.
+///
+/// Multi-fan presets are applied as a single batch (either directly when all targets are writable,
+/// or in one invocation of the narrow root-owned `omarchy-stats-fan-helper`). Any partial failure
+/// rolls back earlier fans and reports the resulting state of every fan.
 pub fn apply_fan_preset(preset: FanPreset) -> Result<String, String> {
     let nodes = find_macsmc_fan_nodes();
     if nodes.is_empty() {
@@ -239,31 +370,34 @@ pub fn apply_fan_preset(preset: FanPreset) -> Result<String, String> {
         ));
     }
 
-    let mut applied = Vec::new();
-    for node in &nodes {
-        let rpm = preset.target_rpm(node.min_rpm, node.max_rpm);
-        let payload = format!("{rpm}\n");
-
-        // Try direct write first (works if running as root or with a udev rule),
-        // otherwise elevate via the narrow, root-owned `omarchy-stats-fan-helper`
-        // that validates fan index and kernel [min, max] bounds at the privilege boundary.
-        let write_res = match fs::write(&node.target_path, &payload) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-                write_via_helper(node.index, rpm)
-            }
-            Err(e) => Err(format!("write {} failed: {e}", node.target_path.display())),
-        };
-
-        write_res?;
-        if rpm == 0 {
-            applied.push(format!("{}: Auto (SMC)", node.name));
-        } else {
-            applied.push(format!("{}: {} RPM ({})", node.name, rpm, preset.label()));
-        }
+    if status.writable {
+        return apply_direct_with_recovery(&nodes, preset, |path, rpm| {
+            fs::write(path, format!("{rpm}\n"))
+                .map_err(|e| format!("write {} failed: {e}", path.display()))
+        });
     }
 
-    Ok(applied.join(", "))
+    // Privileged path: execute one batch invocation of the narrow root-owned helper so
+    // pre-validation, rollback, and per-fan state reporting happen atomically at the boundary.
+    if preset == FanPreset::Auto {
+        invoke_fan_helper(&["auto".to_string()])?;
+        let applied: Vec<String> = nodes
+            .iter()
+            .map(|n| format!("{}: Auto (SMC)", n.name))
+            .collect();
+        Ok(applied.join(", "))
+    } else {
+        let mut args = Vec::with_capacity(nodes.len() * 2);
+        let mut applied = Vec::with_capacity(nodes.len());
+        for node in &nodes {
+            let rpm = preset.target_rpm(node.min_rpm, node.max_rpm);
+            args.push(node.index.to_string());
+            args.push(rpm.to_string());
+            applied.push(format!("{}: {} RPM ({})", node.name, rpm, preset.label()));
+        }
+        invoke_fan_helper(&args)?;
+        Ok(applied.join(", "))
+    }
 }
 
 /// Applies Apple SMC battery charge limit (80% or 100%) via Omarchy's official helper.
@@ -299,23 +433,16 @@ pub fn apply_battery_charge_limit(limit: u8) -> Result<String, String> {
     }
 }
 
-fn write_via_helper(fan_index: u8, rpm: u32) -> Result<(), String> {
+fn invoke_fan_helper(args: &[String]) -> Result<(), String> {
     let helper = find_trusted_fan_helper().ok_or_else(|| {
         "Privileged fan control requires the root-owned helper at /usr/lib/omarchy-stats/omarchy-stats-fan-helper (install via packaging/PKGBUILD or see README.md).".to_string()
     })?;
 
     let is_root = unsafe { libc::geteuid() } == 0;
     let output = if is_root {
-        Command::new(&helper)
-            .arg(fan_index.to_string())
-            .arg(rpm.to_string())
-            .output()
+        Command::new(&helper).args(args).output()
     } else {
-        Command::new("pkexec")
-            .arg(&helper)
-            .arg(fan_index.to_string())
-            .arg(rpm.to_string())
-            .output()
+        Command::new("pkexec").arg(&helper).args(args).output()
     }
     .map_err(|e| format!("failed to invoke {}: {e}", helper.display()))?;
 
@@ -364,6 +491,29 @@ fn read_u32(dir: &Path, file: &str) -> Option<u32> {
 mod tests {
     use super::*;
 
+    fn two_mock_fans() -> Vec<FanNode> {
+        vec![
+            FanNode {
+                index: 1,
+                name: "Left Fan".to_string(),
+                target_path: PathBuf::from("/mock/fan1_target"),
+                prior_rpm: 0,
+                min_rpm: 1200,
+                max_rpm: 6000,
+                mode: 0o644,
+            },
+            FanNode {
+                index: 2,
+                name: "Right Fan".to_string(),
+                target_path: PathBuf::from("/mock/fan2_target"),
+                prior_rpm: 0,
+                min_rpm: 1200,
+                max_rpm: 6000,
+                mode: 0o644,
+            },
+        ]
+    }
+
     #[test]
     fn preset_parsing_and_rpm_math() {
         assert_eq!(FanPreset::parse("auto").unwrap(), FanPreset::Auto);
@@ -391,5 +541,75 @@ mod tests {
         }
         let _ = fs::remove_file(&tmp);
         assert!(!is_trusted_root_binary(Path::new("/nonexistent/omarchy-stats-fan-helper")));
+    }
+
+    #[test]
+    fn multi_fan_partial_failure_rolls_back_and_reports_every_fan() {
+        let fans = two_mock_fans();
+        let mut writes = Vec::new();
+        let err = apply_direct_with_recovery(&fans, FanPreset::Percent(80), |path, rpm| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            writes.push((name.clone(), rpm));
+            if name == "fan2_target" {
+                Err("EIO".to_string())
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap_err();
+
+        assert_eq!(
+            writes,
+            vec![
+                ("fan1_target".to_string(), 5040),
+                ("fan2_target".to_string(), 5040),
+                ("fan1_target".to_string(), 0),
+            ]
+        );
+        assert!(err.contains("Left Fan: rolled back to auto (0)"));
+        assert!(err.contains("Right Fan: write failed (EIO); unchanged at auto (0)"));
+        assert!(err.contains("stats-probe --fan auto"));
+    }
+
+    #[test]
+    fn multi_fan_rollback_failure_reports_manual_fan_and_auto_restores_all() {
+        let fans = two_mock_fans();
+        let mut fan1_calls = 0;
+        let err = apply_direct_with_recovery(&fans, FanPreset::Max, |path, _| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if name == "fan1_target" {
+                fan1_calls += 1;
+                if fan1_calls == 1 {
+                    Ok(())
+                } else {
+                    Err("rollback EIO".to_string())
+                }
+            } else {
+                Err("EIO".to_string())
+            }
+        })
+        .unwrap_err();
+        assert!(err.contains("Left Fan: REMAINS IN manual (6000 RPM)"));
+        assert!(err.contains("Right Fan: write failed (EIO)"));
+        assert!(err.contains("stats-probe --fan auto"));
+
+        // Auto recovery tries every fan even when fan1 fails
+        let mut auto_calls = Vec::new();
+        let auto_err = apply_direct_with_recovery(&fans, FanPreset::Auto, |path, rpm| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            auto_calls.push((name.clone(), rpm));
+            if name == "fan1_target" {
+                Err("busy".to_string())
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap_err();
+        assert_eq!(
+            auto_calls,
+            vec![("fan1_target".to_string(), 0), ("fan2_target".to_string(), 0)]
+        );
+        assert!(auto_err.contains("Left Fan: failed to restore auto"));
+        assert!(auto_err.contains("Right Fan: Auto (SMC)"));
     }
 }

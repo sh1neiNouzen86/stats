@@ -2,6 +2,15 @@
 <!DOCTYPE policyconfig PUBLIC
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  Bound by exec.path to a single root-owned narrow helper that validates
+  macsmc_hwmon fan indices (1..8) and kernel-reported [min, max] RPM bounds
+  (or 0 for SMC automatic mode) at the privilege boundary.
+
+  Active local sessions may adjust fan speed without repeated prompts (matching
+  Omarchy's seat-local hardware policies); remote and inactive sessions must
+  authenticate as an administrator.
+-->
 <policyconfig>
   <vendor>Omarchy Stats</vendor>
   <vendor_url>https://github.com/sh1neiNouzen86/stats</vendor_url>
@@ -12,7 +21,7 @@
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
-      <allow_active>auth_admin_keep</allow_active>
+      <allow_active>yes</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/omarchy-stats/omarchy-stats-fan-helper</annotate>
   </action>

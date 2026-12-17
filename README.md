@@ -53,6 +53,13 @@ omarchy plugin add https://github.com/sh1neiNouzen86/stats --enable \
   && ~/.config/omarchy/plugins/io.github.sh1neinouzen86.stats/setup
 ```
 
+*(Optional)* Enable privileged Apple SMC manual fan control by installing the root-owned narrow helper and Polkit policy:
+
+```bash
+sudo install -Dm755 ~/.config/omarchy/plugins/io.github.sh1neinouzen86.stats/target/release/omarchy-stats-fan-helper /usr/lib/omarchy-stats/omarchy-stats-fan-helper
+sudo install -Dm644 ~/.config/omarchy/plugins/io.github.sh1neinouzen86.stats/share/io.github.sh1neinouzen86.stats.fan.policy /usr/share/polkit-1/actions/io.github.sh1neinouzen86.stats.fan.policy
+```
+
 *(Optional)* Place or move Stats to a specific Omarchy bar section (skip if `--enable` already placed it where you want):
 
 ```bash
@@ -69,6 +76,13 @@ install -Dm755 stats-probe ~/.local/bin/stats-probe
 install -Dm755 omarchy-stats ~/.local/bin/omarchy-stats
 install -Dm644 share/omarchy-stats.desktop ~/.local/share/applications/omarchy-stats.desktop
 install -Dm644 share/omarchy-stats.svg ~/.local/share/icons/hicolor/scalable/apps/omarchy-stats.svg
+```
+
+*(Optional)* Install the root-owned narrow fan control helper and Polkit policy from the extracted tarball:
+
+```bash
+sudo install -Dm755 omarchy-stats-fan-helper /usr/lib/omarchy-stats/omarchy-stats-fan-helper
+sudo install -Dm644 share/io.github.sh1neinouzen86.stats.fan.policy /usr/share/polkit-1/actions/io.github.sh1neinouzen86.stats.fan.policy
 ```
 
 ### Option 3: Arch / Omarchy Package (`PKGBUILD`)
@@ -96,6 +110,14 @@ rm -f ~/.local/bin/stats-probe \
       ~/.local/bin/omarchy-stats \
       ~/.local/share/applications/omarchy-stats.desktop \
       ~/.local/share/icons/hicolor/scalable/apps/omarchy-stats.svg
+```
+
+*(If you also installed the optional root-owned fan control helper manually)*:
+
+```bash
+sudo rm -f /usr/lib/omarchy-stats/omarchy-stats-fan-helper \
+           /usr/share/polkit-1/actions/io.github.sh1neinouzen86.stats.fan.policy
+sudo rmdir --ignore-fail-on-non-empty /usr/lib/omarchy-stats 2>/dev/null || true
 ```
 
 If installed via `makepkg -si`, remove the package with `sudo pacman -Rns omarchy-stats`.
@@ -131,13 +153,14 @@ stats-probe --charge-limit 100
 ```
 
 > **Note on `linux-aurora` / `macsmc-hwmon` manual fan control:**
-> `macsmc-hwmon` exposes writable `fan<N>_target` (`0644`, where `0` = SMC auto and positive RPM = manual target) only when the booted DeviceTree node `/soc/smc@.../hwmon/fan-F0Ac` includes the boolean property `apple,fan-manual-control;`. On stock `linux-aurora` DTBs where `apple,fan-manual-control` is omitted, `fan1_target` is read-only (`0444`), and both `omarchy-stats` and `stats-probe` report the exact kernel lock state clearly. Once enabled in the DTB (and reloaded via `update-m1n1`), the **Auto / 25% / 50% / 80% / Max** buttons in `omarchy-stats` and the bar popup work automatically.
+> 1. `macsmc-hwmon` exposes writable `fan<N>_target` (`0644`, where `0` = SMC auto and positive RPM = manual target) only when the booted DeviceTree node `/soc/smc@.../hwmon/fan-F0Ac` includes the boolean property `apple,fan-manual-control;`. On stock `linux-aurora` DTBs where `apple,fan-manual-control` is omitted, `fan1_target` is read-only (`0444`), and both `omarchy-stats` and `stats-probe` report the exact kernel lock state clearly.
+> 2. When unlocked in the DTB, elevated writes require the root-owned narrow helper `/usr/lib/omarchy-stats/omarchy-stats-fan-helper` and its Polkit policy (installed automatically by `packaging/PKGBUILD`, or via the optional `sudo install` commands under Installation). Once installed, the **Auto / 25% / 50% / 80% / Max** buttons in `omarchy-stats` and the bar popup work interactively via Polkit.
 
 ## Permissions & Security
 
 - **Offline & zero telemetry:** Neither the bar plugin, `stats-probe`, nor `omarchy-stats` makes any outbound network requests. All hardware metrics are read locally from `/proc` and `/sys`.
 - **Interactive elevation only via narrow root-owned helpers:** Monitoring runs strictly unprivileged. Privilege elevation (`pkexec`) is only invoked when you explicitly trigger a manual Apple SMC fan target or battery charge limit change:
-  - **Fan control** invokes only the narrow, root-owned binary `/usr/lib/omarchy-stats/omarchy-stats-fan-helper` (`crates/stats-fan-helper`, installed by `packaging/PKGBUILD` with `share/io.github.sh1neinouzen86.stats.fan.policy`). Unprivileged callers pass only `<fan_index:1-8>` and `<rpm>`—never a file path or arbitrary payload. The helper itself locates `macsmc_hwmon` under `/sys/devices/`, rejects symlinks, enforces `rpm == 0` (SMC auto) or kernel-reported `[fan<N>_min, fan<N>_max]` bounds at the privilege boundary, and never elevates a general-purpose file writer such as `tee`.
+  - **Fan control** invokes only the narrow, root-owned binary `/usr/lib/omarchy-stats/omarchy-stats-fan-helper` (`crates/stats-fan-helper`, installed by `packaging/PKGBUILD` or the optional `sudo install` step with `share/io.github.sh1neinouzen86.stats.fan.policy`). Unprivileged callers pass only `auto` or `<fan_index:1-8> <rpm>` pairs—never a file path or arbitrary payload. The helper itself locates `macsmc_hwmon` under `/sys/devices/`, rejects symlinks, enforces `rpm == 0` (SMC auto) or kernel-reported `[fan<N>_min, fan<N>_max]` bounds at the privilege boundary, rolls back earlier fans on partial multi-fan failure, and never elevates a general-purpose file writer such as `tee`. The Polkit policy permits active local desktop sessions (`allow_active: yes`) while requiring admin authentication for remote/inactive sessions (`auth_admin`).
   - **Battery charge limit** invokes only Omarchy's own root-owned `/usr/bin/omarchy-battery-charge-limit` with `80` or `100`.
 - **Does not touch user config without consent:** `./setup` only installs binaries and desktop assets into `$PREFIX` (`~/.local` by default).
 
