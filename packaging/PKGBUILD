@@ -1,0 +1,60 @@
+# Maintainer: sh1neiNouzen86 <https://github.com/sh1neiNouzen86/stats>
+# Inspired by exelban/stats (https://github.com/exelban/stats) — please star the original!
+
+pkgname=omarchy-stats
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Apple Silicon system monitor for Omarchy (Rust + GPUI + stats-probe)'
+arch=('aarch64')
+url='https://github.com/sh1neiNouzen86/stats'
+license=('MIT')
+depends=(
+  'fontconfig'
+  'freetype2'
+  'libxcb'
+  'libxkbcommon'
+  'libxkbcommon-x11'
+  'vulkan-icd-loader'
+  'wayland'
+)
+optdepends=(
+  'bluez-utils: Bluetooth connected device telemetry'
+  'iw: Wi-Fi SSID and PHY bitrate telemetry'
+  'polkit: interactive elevation for Apple SMC fan presets and battery charge limits'
+)
+makedepends=(
+  'cargo'
+  'pkgconf'
+  'vulkan-headers'
+)
+source=("${pkgname}-${pkgver}.tar.gz::https://github.com/sh1neiNouzen86/stats/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "stats-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "stats-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release --workspace
+}
+
+check() {
+  cd "stats-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo test --frozen -p stats-core -p stats-probe
+}
+
+package() {
+  cd "stats-${pkgver}"
+  install -Dm755 target/release/stats-probe "$pkgdir/usr/bin/stats-probe"
+  install -Dm755 target/release/omarchy-stats "$pkgdir/usr/bin/omarchy-stats"
+  install -Dm644 share/omarchy-stats.desktop "$pkgdir/usr/share/applications/omarchy-stats.desktop"
+  install -Dm644 share/omarchy-stats.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/omarchy-stats.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"
+}

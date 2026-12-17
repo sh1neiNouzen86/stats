@@ -2,10 +2,10 @@
 Type=Application
 Name=Stats
 GenericName=Apple Silicon System Monitor
-Comment=GPU-accelerated hardware monitor for MacBook M-series on Omarchy / Asahi Linux
+Comment=GPU-accelerated hardware monitor for MacBook M-series on Omarchy
 Exec=omarchy-stats
 Icon=omarchy-stats
 Terminal=false
 Categories=System;Monitor;Utility;
-Keywords=stats;monitor;cpu;gpu;agx;ram;smc;battery;sensors;asahi;omarchy;
+Keywords=stats;monitor;cpu;gpu;agx;ram;smc;battery;sensors;apple-silicon;omarchy;
 StartupWMClass=omarchy-stats

@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "GPU-accelerated Apple Silicon / Asahi Linux system monitor dashboard built with GPUI for Omarchy"
+description = "GPU-accelerated Apple Silicon system monitor dashboard built with GPUI for Omarchy"
 
 [[bin]]
 name = "omarchy-stats"

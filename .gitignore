@@ -1,12 +1,12 @@
 # Rust
 /target/
 **/target/
-Cargo.lock
 
-# CMake / Qt build
-/app/build/
-**/build/
-*.user
+# Packaging outputs
+/packaging/pkg/
+/packaging/src/
+/packaging/*.pkg.tar.*
+/packaging/*.tar.gz
 
 # Editor / OS
 .DS_Store

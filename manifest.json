@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "author": "sh1neiNouzen86",
   "license": "MIT",
-  "description": "Apple Silicon / Asahi Linux system monitor for the Omarchy bar: E/P-core CPU, AGX GPU, unified RAM & ZRAM, NVMe disk, network, SMC battery/USB-C PD, power rails, thermals, and fans.",
+  "description": "Apple Silicon system monitor for the Omarchy bar: E/P-core CPU, AGX GPU, unified RAM & ZRAM, NVMe disk, network, SMC battery/USB-C PD, power rails, thermals, and fans.",
   "kinds": [
     "bar-widget"
   ],
@@ -20,7 +20,6 @@
       "stats",
       "sysmon",
       "apple-silicon",
-      "asahi",
       "hardware"
     ],
     "allowMultiple": false,

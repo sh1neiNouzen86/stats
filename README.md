@@ -1,45 +1,103 @@
-# Stats for MacBook M-Series (Omarchy / Asahi Linux)
+# Stats for MacBook M-Series (Omarchy)
 
-A full native rewrite of [exelban/stats](https://github.com/exelban/stats) built specifically for **Apple Silicon MacBooks (M1 / M2 / M3 / M4)** running **Omarchy** on **Asahi Linux / Arch Linux ARM**.
+> **Attribution — Please star the original project!**
+> This project is a Linux / Apple Silicon rewrite inspired by **[exelban/stats](https://github.com/exelban/stats)** by **Serhiy Mytrovtsiy**, the iconic open-source macOS menu bar system monitor.
+> If you find this useful, **please head over and star the original repository: [https://github.com/exelban/stats](https://github.com/exelban/stats)**!
 
-- **Zero macOS / Swift / Xcode dependencies** — rewritten from scratch in **Rust** (`stats-core` + `stats-probe` + **GPUI** desktop dashboard) with a native **Omarchy Shell Bar Plugin** (`Quickshell` / QML).
-- **Direct Apple Silicon kernel telemetry** — reads `macsmc_hwmon`, `macsmc-battery`, `macsmc-ac`, `tps6598x` USB-C PD, Apple AGX `agx_stats` + `gpu_memory` + DRM `fdinfo`, heterogeneous E-Core / P-Core `cpufreq` & `topology`, ZRAM, and PSI memory pressure with near-zero CPU/battery overhead.
+![Stats for MacBook M-Series on Omarchy](preview.png)
+
+A native system monitor built specifically for **Apple Silicon MacBooks** running **Omarchy** on **Arch Linux ARM**.
+
+> **Hardware support note:** Developed and live-verified on **MacBook Pro 13-inch (M1, 2020)** first. Other Apple Silicon models (M1 Air/Pro/Max, M2, M3, M4) are supported via dynamic sysfs/SMC discovery but are **yet to be tested** — hardware reports and PRs are welcome!
+
+- **Native Rust + GPUI + Quickshell** — zero macOS/Swift/Xcode code on `dev` (the original upstream Swift history remains untouched on `master`). Built as a shared Rust telemetry engine (`stats-core`), a lightweight streaming CLI (`stats-probe`), a GPU-accelerated **GPUI** Wayland desktop dashboard (`omarchy-stats`), and an **Omarchy Shell** bar plugin (`Quickshell` QML).
+- **Direct Apple Silicon kernel telemetry** — reads `macsmc_hwmon`, `macsmc-battery`, `macsmc-ac`, `tps6598x` USB-C PD, Apple AGX `agx_stats` + `gpu_memory` + DRM `fdinfo`, heterogeneous E-Core / P-Core `cpufreq` & `topology`, ZRAM, and PSI memory pressure with minimal CPU/battery overhead.
+- **Note on authorship:** This rewrite was created using **Gemini 4 Neon** in **agy CLI**.
 
 ## Architecture
 
 | Component | Path | Stack | Role |
 |---|---|---|---|
-| **Telemetry Engine** | `crates/stats-core` | Rust | Shared Apple Silicon / Asahi Linux collectors, rolling `HistoryAccumulator`, live hardware verifier, and Omarchy `colors.toml` theme loader |
-| **Streaming Probe CLI** | `crates/stats-probe` | Rust | Lightweight single-process JSONL telemetry stream (`stats-probe --stream`), one-shot snapshots (`--once`), and live sensor/accumulator self-test (`--verify`) |
+| **Telemetry Engine** | `crates/stats-core` | Rust | Shared Apple Silicon / Omarchy collectors, rolling `HistoryAccumulator`, live hardware verifier, SMC fan/battery control, and Omarchy `colors.toml` theme loader |
+| **Streaming Probe CLI** | `crates/stats-probe` | Rust | Single-process JSONL telemetry stream (`stats-probe --stream`), one-shot snapshots (`--once`), live hardware self-test (`--verify`), and SMC fan/battery controls |
 | **Desktop Dashboard** | `crates/stats-app` (`omarchy-stats`) | Rust + **GPUI** | GPU-accelerated native Wayland/Vulkan dashboard with live Omarchy theming, vector sparklines, and keyboard-first navigation |
-| **Omarchy Bar Plugin** | `manifest.json`, `Panel.qml`, `components/` | Quickshell QML | Modular `exelban/stats`-style live bar indicators and tabbed popup cards for `omarchy-shell` |
+| **Omarchy Bar Plugin** | `manifest.json`, `Panel.qml`, `components/` | Quickshell QML | Modular `exelban/stats`-style live bar pills and tabbed popup cards for `omarchy-shell` |
 
 ## Covered Modules
 
 1. **CPU (Apple Silicon E-Core & P-Core Aware)** — Total / User / System / IOWait %, heterogeneous E-Core & P-Core clusters (live MHz, min/max MHz, governor), per-core live utilization bars, load average (1/5/15m), uptime, top CPU processes.
-2. **GPU (Apple AGX / Asahi Native)** — Live utilization % from `agx_stats` `busy_ns` deltas, requested frequency MHz, P-state, live GPU power (W), GPU die temperature (`temperature_raw / (temperature_scale * 64)`), jobs/s, unified VRAM usage (`gpu_memory`), and per-process GPU clients via `/proc/*/fdinfo/*` (`drm-driver: aurora`/`asahi`).
+2. **GPU (Apple AGX Native)** — Live utilization % from `agx_stats` `busy_ns` deltas, requested frequency MHz, P-state, live GPU power (W), GPU die temperature (`temperature_raw / (temperature_scale * 64)`), jobs/s, unified VRAM usage (`gpu_memory`), and per-process GPU clients via `/proc/*/fdinfo/*` (`drm-driver: aurora`/`asahi`).
 3. **Unified Memory, ZRAM & PSI** — Used / Available / Cached / Buffers / Active / Inactive / Unevictable, Swap, ZRAM original vs. compressed ratio (`/sys/block/zram0/mm_stat`), Linux PSI memory pressure (`/proc/pressure/memory`), top memory processes.
 4. **Apple NVMe Disk** — Live Read/Write MB/s & IOPS (`/proc/diskstats`), NVMe Composite & Apple SMC NAND Flash temperatures, physical block device models, mounted volume usage, and top Disk I/O processes (`/proc/<pid>/io`).
 5. **Network & Wi-Fi PHY** — Active interface auto-detection, live RX/TX speeds & session totals, zero-fork local IPv4/IPv6 (`getifaddrs`), default gateway, TCP/UDP socket counts, Wi-Fi SSID, signal dBm, link quality %, frequency MHz, and RX/TX PHY bitrates.
-6. **Battery & SMC Accumulator** — Live charge %, status, wear health % (`charge_full / charge_full_design`), cycle count, voltage/current/wattage, energy (Wh) & charge (mAh), hardware SMC coulomb counter (`charge_counter`), time remaining, AC adapter live wattage & negotiated power limit, SMC charge control status (`charge_behaviour` & start/end thresholds), and per-port USB-C PD (`tps6598x`) state.
-7. **Apple SMC Sensors & Fans** — Dynamic `macsmc_hwmon` + `nvme` + AGX discovery: all Temperatures, Power Rails (Total System, AC Input, 3.8V Rail, Heatpipe, GPU), Voltages, Currents, and Fans (RPM / min / target / max; graceful 0-fan Air, 1-fan 13" Pro, 2-fan 14"/16" Pro).
+6. **Battery & SMC Accumulator** — Live charge %, status, wear health % (`charge_full / charge_full_design`), cycle count, voltage/current/wattage, energy (Wh) & charge (mAh), hardware SMC coulomb counter (`charge_counter`), time remaining, AC adapter live wattage & negotiated power limit, SMC charge control (`80%` / `100%` via `omarchy-battery-charge-limit`), and per-port USB-C PD (`tps6598x`) state.
+7. **Apple SMC Sensors & Fans** — Dynamic `macsmc_hwmon` + `nvme` + AGX discovery: all Temperatures, Power Rails (Total System, AC Input, 3.8V Rail, Heatpipe, GPU), Voltages, Currents, and Fans (RPM / min / target / max + manual fan presets `Auto` / `25%` / `50%` / `80%` / `Max` when unlocked by the DeviceTree).
 8. **Bluetooth & HID Peripherals** — Connected BlueZ devices and HID `/sys/class/power_supply` peripheral battery levels.
 9. **Multi-Timezone World Clock** — Local clock + ISO week + world timezones (automatically inherits cities from `~/.config/omarchy/shell.json` `omarchy.elsewhen` when configured).
 10. **Rolling History Accumulator** — Ring-buffered 60-sample time-series history across CPU, GPU, RAM, Disk R/W, Net RX/TX, System Power, GPU Power, Battery Power, Hottest Temp, and Fan RPM.
 
-## Quick Install (Omarchy)
+## External Dependencies
+
+- **Runtime (Omarchy bar plugin):** Omarchy Shell (`omarchy-shell` / Quickshell) and `stats-probe` (built locally by `./setup` or installed from GitHub Releases / `packaging/PKGBUILD`). Optional: `iw` (Wi-Fi PHY bitrate/SSID details), `bluetoothctl` (connected Bluetooth devices), `omarchy-battery-charge-limit` (built into Omarchy for 80%/100% charge threshold), and `polkit` (`pkexec`) only if you interactively click a fan preset or battery charge limit button.
+- **Build-time (when building from source via `./setup` or `makepkg`):** Rust toolchain (`cargo` / `rustc`), `pkgconf`, `wayland`, `libxkbcommon`, `libxcb`, `fontconfig`, `freetype2`, and `vulkan-headers` / `vulkan-icd-loader` (for the GPUI Wayland/Vulkan desktop dashboard).
+
+## Installation
+
+### Option 1: Omarchy Plugin + Local Build (Recommended)
+
+Add the Omarchy shell plugin, build/install `stats-probe` and the `omarchy-stats` GPUI dashboard (Omarchy does not run plugin setup hooks automatically on `plugin add`):
 
 ```bash
-# 1. Install as an Omarchy shell plugin
-omarchy plugin add https://github.com/sh1neiNouzen86/stats
+omarchy plugin add https://github.com/sh1neiNouzen86/stats --enable \
+  && ~/.config/omarchy/plugins/io.github.sh1neinouzen86.stats/setup
+```
 
-# 2. Build & install stats-probe + omarchy-stats (GPUI dashboard) + desktop entry
-cd ~/.config/omarchy/plugins/io.github.sh1neinouzen86.stats
-chmod +x setup && ./setup
+*(Optional)* Place or move Stats to a specific Omarchy bar section (skip if `--enable` already placed it where you want):
 
-# 3. Put Stats on your Omarchy bar
+```bash
 omarchy bar put io.github.sh1neinouzen86.stats --section right
 ```
+
+### Option 2: Prebuilt Release Tarball (GitHub Releases)
+
+Download the `aarch64-unknown-linux-gnu` release archive (Apple Silicon / Omarchy) from [GitHub Releases](https://github.com/sh1neiNouzen86/stats/releases), verify `SHA256SUMS`, and install the binaries into `~/.local/bin`:
+
+```bash
+tar -xzf omarchy-stats-*-aarch64-unknown-linux-gnu.tar.gz
+install -Dm755 stats-probe ~/.local/bin/stats-probe
+install -Dm755 omarchy-stats ~/.local/bin/omarchy-stats
+install -Dm644 share/omarchy-stats.desktop ~/.local/share/applications/omarchy-stats.desktop
+install -Dm644 share/omarchy-stats.svg ~/.local/share/icons/hicolor/scalable/apps/omarchy-stats.svg
+```
+
+### Option 3: Arch / Omarchy Package (`PKGBUILD`)
+
+A ready-to-build Arch `PKGBUILD` is included in [`packaging/PKGBUILD`](packaging/PKGBUILD):
+
+```bash
+cd packaging
+makepkg -si
+```
+
+## Removal / Uninstall
+
+1. Remove the widget from the Omarchy bar and uninstall the plugin:
+
+```bash
+omarchy bar remove io.github.sh1neinouzen86.stats || true
+omarchy plugin remove io.github.sh1neinouzen86.stats
+```
+
+2. *(If installed via `./setup` or tarball)* Remove the locally installed binaries, desktop entry, and icon:
+
+```bash
+rm -f ~/.local/bin/stats-probe \
+      ~/.local/bin/omarchy-stats \
+      ~/.local/share/applications/omarchy-stats.desktop \
+      ~/.local/share/icons/hicolor/scalable/apps/omarchy-stats.svg
+```
+
+If installed via `makepkg -si`, remove the package with `sudo pacman -Rns omarchy-stats`.
 
 ## Live Sensor & Accumulator Verification
 
@@ -74,6 +132,12 @@ stats-probe --charge-limit 100
 > **Note on `linux-aurora` / `macsmc-hwmon` manual fan control:**
 > `macsmc-hwmon` exposes writable `fan<N>_target` (`0644`, where `0` = SMC auto and positive RPM = manual target) only when the booted DeviceTree node `/soc/smc@.../hwmon/fan-F0Ac` includes the boolean property `apple,fan-manual-control;`. On stock `linux-aurora` DTBs where `apple,fan-manual-control` is omitted, `fan1_target` is read-only (`0444`), and both `omarchy-stats` and `stats-probe` report the exact kernel lock state clearly. Once enabled in the DTB (and reloaded via `update-m1n1`), the **Auto / 25% / 50% / 80% / Max** buttons in `omarchy-stats` and the bar popup work automatically.
 
+## Permissions & Security
+
+- **Offline & zero telemetry:** Neither the bar plugin, `stats-probe`, nor `omarchy-stats` makes any outbound network requests. All hardware metrics are read locally from `/proc` and `/sys`.
+- **Interactive elevation only on explicit control action:** Monitoring runs strictly unprivileged. Privilege elevation (`pkexec`) is only invoked when you explicitly trigger a manual Apple SMC fan target or battery charge limit change, and only writes validated numeric RPM values to discovered `macsmc_hwmon` `fan*_target` sysfs paths or invokes Omarchy's own `/usr/bin/omarchy-battery-charge-limit`.
+- **Does not touch user config without consent:** `./setup` only installs binaries and desktop assets into `$PREFIX` (`~/.local` by default).
+
 ## GPUI Dashboard Shortcuts (`omarchy-stats`)
 
 | Key | Action |
@@ -95,6 +159,11 @@ Configure via `omarchy bar set io.github.sh1neinouzen86.stats <key> <value> --js
 - `showTemp` (`false`), `showNet` (`false`), `showFan` (`false`), `showBattery` (`false`)
 - `probePath` (`""` — auto-discovers `stats-probe`)
 
-## License
+## Roadmap
 
-MIT — see [LICENSE](LICENSE). Original macOS Stats inspiration by [exelban/stats](https://github.com/exelban/stats).
+- Dashboard UI/UX unslop & visual polish is tracked in [Issue #1](https://github.com/sh1neiNouzen86/stats/issues/1).
+
+## Credits & License
+
+- **Original project:** [exelban/stats](https://github.com/exelban/stats) by **Serhiy Mytrovtsiy** — if you like this Linux/Omarchy port, **please star [exelban/stats](https://github.com/exelban/stats)!**
+- **License:** MIT — see [LICENSE](LICENSE).

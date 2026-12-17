@@ -83,7 +83,7 @@ fn parse_args() -> Result<Option<Config>, String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "stats-probe — Apple Silicon / Asahi Linux hardware telemetry & control\n\n\
+                    "stats-probe — Apple Silicon hardware telemetry & control for Omarchy\n\n\
                      USAGE:\n  \
                        stats-probe [OPTIONS]\n\n\
                      OPTIONS:\n  \
