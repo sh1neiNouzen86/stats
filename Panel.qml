@@ -405,64 +405,120 @@ Panel {
         text: root.probeMissing ? strings.t("status.missing") : strings.t("status.starting")
       }
 
-      // Active module view
-      StackLayout {
-        visible: root.hasSnapshot && !root.probeMissing
+      // Active module view.
+      //
+      // Only the selected tab is instantiated, and only while the popup is on
+      // screen. This used to be a StackLayout holding all nine tabs at once,
+      // which crashed the whole shell (SIGSEGV, 11 times in 3 days) when a
+      // bar click changed currentIndex: the StackLayout size-hinted a hidden
+      // tab's grid layout, which dereferenced a freed item
+      // (QGridLayoutItem::stretchFactor -> qmlAttachedPropertiesObject). The
+      // hidden tabs also rebuilt every Repeater delegate on each probe tick
+      // while never being laid out, which is the likely way items went stale.
+      // A tab that does not exist cannot go stale.
+      //
+      // The StackLayout also kept the card one constant height, that of the
+      // tallest tab. Tabs are now built one at a time, so remember the tallest
+      // one shown so far and never go below it: the card grows the first time
+      // a taller tab is visited, then stops resizing when switching tabs.
+      //
+      // The Loader sits in a plain Item: that carries the height floor, while
+      // the tab inside keeps its natural height, top-aligned, as it did in the
+      // StackLayout (a tab given the whole floor spreads its sections apart).
+      Item {
         Layout.fillWidth: true
-        currentIndex: root.activeTab
+        Layout.minimumHeight: popupCol.tabHeightFloor
+        implicitHeight: tabLoader.implicitHeight
 
+        Loader {
+          id: tabLoader
+          width: parent.width
+          active: popup.visible && root.hasSnapshot && !root.probeMissing
+          sourceComponent: popupCol.tabComponents[root.activeTab] || null
+
+          readonly property real shownHeight: item ? item.implicitHeight : 0
+          onShownHeightChanged: {
+            if (shownHeight > popupCol.tabHeightFloor) popupCol.tabHeightFloor = shownHeight
+          }
+        }
+      }
+
+      property real tabHeightFloor: 0
+
+      readonly property var tabComponents: [
+        cpuTab, gpuTab, memoryTab, diskTab, networkTab,
+        batteryTab, sensorsTab, bluetoothTab, clockTab
+      ]
+
+      Component {
+        id: cpuTab
         StatsUi.CpuTab {
-          Layout.fillWidth: true
           cpu: root.snapshot.cpu || ({})
           history: root.cpuHistory
           strings: strings
         }
+      }
+      Component {
+        id: gpuTab
         StatsUi.GpuTab {
-          Layout.fillWidth: true
           gpu: root.snapshot.gpu || ({})
           history: root.gpuHistory
           strings: strings
         }
+      }
+      Component {
+        id: memoryTab
         StatsUi.MemoryTab {
-          Layout.fillWidth: true
           ram: root.snapshot.ram || ({})
           history: root.ramHistory
           strings: strings
         }
+      }
+      Component {
+        id: diskTab
         StatsUi.DiskTab {
-          Layout.fillWidth: true
           disk: root.snapshot.disk || ({})
           readHistory: root.diskReadHistory
           writeHistory: root.diskWriteHistory
           strings: strings
         }
+      }
+      Component {
+        id: networkTab
         StatsUi.NetworkTab {
-          Layout.fillWidth: true
           network: root.snapshot.network || ({})
           rxHistory: root.netRxHistory
           txHistory: root.netTxHistory
           strings: strings
         }
+      }
+      Component {
+        id: batteryTab
         StatsUi.BatteryTab {
-          Layout.fillWidth: true
           battery: root.snapshot.battery || ({})
           powerHistory: root.powerHistory
           strings: strings
         }
+      }
+      Component {
+        id: sensorsTab
         StatsUi.SensorsTab {
-          Layout.fillWidth: true
           sensors: root.snapshot.sensors || ({})
           powerHistory: root.powerHistory
           strings: strings
           onFanPresetRequested: function(preset) { root.applyFanPreset(preset) }
         }
+      }
+      Component {
+        id: bluetoothTab
         StatsUi.BluetoothTab {
-          Layout.fillWidth: true
           bluetooth: root.snapshot.bluetooth || ({})
           strings: strings
         }
+      }
+      Component {
+        id: clockTab
         StatsUi.ClockTab {
-          Layout.fillWidth: true
           clock: root.snapshot.clock || ({})
           strings: strings
         }
