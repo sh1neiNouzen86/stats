@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::schema::{BatteryStats, UsbPdPort};
-use crate::system::read_trimmed;
+use crate::system::{read_i64, read_trimmed, round1, round2};
 
 pub fn sample_battery() -> BatteryStats {
     let psy_dir = Path::new("/sys/class/power_supply");
@@ -189,14 +189,6 @@ pub fn sample_battery() -> BatteryStats {
     }
 }
 
-fn read_i64(dir: &Path, file: &str) -> Option<i64> {
-    fs::read_to_string(dir.join(file))
-        .ok()?
-        .trim()
-        .parse::<i64>()
-        .ok()
-}
-
 fn extract_bracketed(s: &str) -> String {
     if let (Some(start), Some(end)) = (s.find('['), s.find(']'))
         && end > start
@@ -204,14 +196,6 @@ fn extract_bracketed(s: &str) -> String {
         return s[start + 1..end].to_string();
     }
     s.trim().to_string()
-}
-
-fn round1(v: f64) -> f64 {
-    (v * 10.0).round() / 10.0
-}
-
-fn round2(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0
 }
 
 #[cfg(test)]

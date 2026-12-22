@@ -4,7 +4,7 @@ use std::fs;
 use std::time::Instant;
 
 use crate::schema::{DiskDevice, DiskProcessIo, DiskStats, MountInfo};
-use crate::system::read_trimmed;
+use crate::system::{read_trimmed, round1};
 
 #[derive(Debug, Clone, Copy, Default)]
 struct DiskCounters {
@@ -329,8 +329,4 @@ fn unescape_mount(s: &str) -> String {
     s.replace("\\040", " ")
         .replace("\\011", "\t")
         .replace("\\012", "\n")
-}
-
-fn round1(v: f64) -> f64 {
-    (v * 10.0).round() / 10.0
 }

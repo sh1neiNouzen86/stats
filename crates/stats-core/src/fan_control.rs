@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::schema::FanControlStatus;
-use crate::system::read_trimmed;
+use crate::system::{read_trimmed, read_u32};
 
 const TRUSTED_FAN_HELPER_PATH: &str = "/usr/lib/omarchy-stats/omarchy-stats-fan-helper";
 
@@ -484,14 +484,6 @@ fn dt_has_fan_manual_control() -> bool {
         }
     }
     false
-}
-
-fn read_u32(dir: &Path, file: &str) -> Option<u32> {
-    fs::read_to_string(dir.join(file))
-        .ok()?
-        .trim()
-        .parse::<u32>()
-        .ok()
 }
 
 #[cfg(test)]

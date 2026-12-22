@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::schema::{CpuCluster, CpuCore, CpuStats, ProcessUsage};
-use crate::system::read_trimmed;
+use crate::system::{read_trimmed, round1};
 
 #[derive(Debug, Clone, Copy, Default)]
 struct CpuTimes {
@@ -429,8 +429,4 @@ fn read_loadavg() -> (f64, f64, f64) {
     let l5 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0.0);
     let l15 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0.0);
     (l1, l5, l15)
-}
-
-fn round1(v: f64) -> f64 {
-    (v * 10.0).round() / 10.0
 }

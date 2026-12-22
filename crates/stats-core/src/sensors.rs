@@ -1,8 +1,7 @@
 use std::fs;
-use std::path::Path;
 
 use crate::schema::{FanReading, GpuStats, SensorReading, SensorsStats};
-use crate::system::read_trimmed;
+use crate::system::{read_i64, read_trimmed, round1, round2};
 
 pub struct SensorsBundle {
     pub sensors: SensorsStats,
@@ -188,20 +187,4 @@ pub fn sample_sensors(gpu: &GpuStats) -> SensorsBundle {
         nvme_temp_c,
         nand_temp_c,
     }
-}
-
-fn read_i64(dir: &Path, file: &str) -> Option<i64> {
-    fs::read_to_string(dir.join(file))
-        .ok()?
-        .trim()
-        .parse::<i64>()
-        .ok()
-}
-
-fn round1(v: f64) -> f64 {
-    (v * 10.0).round() / 10.0
-}
-
-fn round2(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0
 }

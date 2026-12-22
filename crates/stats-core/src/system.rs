@@ -1,5 +1,6 @@
 use crate::schema::SystemInfo;
 use std::fs;
+use std::path::Path;
 
 pub fn read_trimmed(path: &str) -> Option<String> {
     fs::read_to_string(path)
@@ -9,6 +10,30 @@ pub fn read_trimmed(path: &str) -> Option<String> {
                 .to_string()
         })
         .filter(|s| !s.is_empty())
+}
+
+pub(crate) fn read_i64(dir: &Path, file: &str) -> Option<i64> {
+    fs::read_to_string(dir.join(file))
+        .ok()?
+        .trim()
+        .parse::<i64>()
+        .ok()
+}
+
+pub(crate) fn read_u32(dir: &Path, file: &str) -> Option<u32> {
+    fs::read_to_string(dir.join(file))
+        .ok()?
+        .trim()
+        .parse::<u32>()
+        .ok()
+}
+
+pub(crate) fn round1(v: f64) -> f64 {
+    (v * 10.0).round() / 10.0
+}
+
+pub(crate) fn round2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
 }
 
 pub fn detect_chip(model: &str) -> String {

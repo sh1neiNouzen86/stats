@@ -7,7 +7,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use crate::schema::{NetInterfaceSummary, NetworkStats};
-use crate::system::read_trimmed;
+use crate::system::{read_trimmed, round1};
 
 struct PrimaryCandidate {
     name: String,
@@ -404,8 +404,4 @@ fn read_interface_addrs() -> HashMap<String, (String, String)> {
 
     unsafe { libc::freeifaddrs(addrs) };
     map
-}
-
-fn round1(v: f64) -> f64 {
-    (v * 10.0).round() / 10.0
 }

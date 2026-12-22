@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use crate::schema::{GpuProcessUsage, GpuStats};
+use crate::system::{round1, round2};
 
 pub struct GpuCollector {
     agx_dir: Option<PathBuf>,
@@ -319,14 +320,6 @@ fn parse_drm_ns(val: &str) -> u64 {
         .next()
         .and_then(|s| s.parse().ok())
         .unwrap_or(0)
-}
-
-fn round1(v: f64) -> f64 {
-    (v * 10.0).round() / 10.0
-}
-
-fn round2(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0
 }
 
 #[cfg(test)]

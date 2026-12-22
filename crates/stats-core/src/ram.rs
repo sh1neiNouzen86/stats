@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 
 use crate::schema::{MemoryPressure, ProcessUsage, RamStats, ZramStats};
+use crate::system::{round1, round2};
 
 pub fn sample_ram(top_processes: Vec<ProcessUsage>) -> RamStats {
     let info = read_meminfo();
@@ -137,12 +138,4 @@ fn parse_psi_avgs(line: &str) -> (f64, f64) {
         }
     }
     (a10, a60)
-}
-
-fn round1(v: f64) -> f64 {
-    (v * 10.0).round() / 10.0
-}
-
-fn round2(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0
 }
