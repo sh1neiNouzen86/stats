@@ -92,8 +92,8 @@ pub fn sample_battery() -> BatteryStats {
     let capacity_pct = read_i64(&bat, "capacity")
         .map(|v| (v as f64).clamp(0.0, 100.0))
         .unwrap_or(0.0);
-    let status = read_trimmed(&format!("{}/status", bat.display()))
-        .unwrap_or_else(|| "Unknown".to_string());
+    let status =
+        read_trimmed(&format!("{}/status", bat.display())).unwrap_or_else(|| "Unknown".to_string());
     let health_status = read_trimmed(&format!("{}/health", bat.display())).unwrap_or_default();
     let cycle_count = read_i64(&bat, "cycle_count").unwrap_or(0).max(0) as u32;
 
@@ -111,11 +111,18 @@ pub fn sample_battery() -> BatteryStats {
     let charge_now_raw = read_i64(&bat, "charge_now");
     let charge_full_raw = read_i64(&bat, "charge_full");
     let charge_design_raw = read_i64(&bat, "charge_full_design");
-    let charge_counter_mah = read_i64(&bat, "charge_counter").map(|uah| round1(uah as f64 / 1000.0));
+    let charge_counter_mah =
+        read_i64(&bat, "charge_counter").map(|uah| round1(uah as f64 / 1000.0));
 
-    let charge_now_mah = charge_now_raw.map(|v| round1(v as f64 / 1000.0)).unwrap_or(0.0);
-    let charge_full_mah = charge_full_raw.map(|v| round1(v as f64 / 1000.0)).unwrap_or(0.0);
-    let charge_design_mah = charge_design_raw.map(|v| round1(v as f64 / 1000.0)).unwrap_or(0.0);
+    let charge_now_mah = charge_now_raw
+        .map(|v| round1(v as f64 / 1000.0))
+        .unwrap_or(0.0);
+    let charge_full_mah = charge_full_raw
+        .map(|v| round1(v as f64 / 1000.0))
+        .unwrap_or(0.0);
+    let charge_design_mah = charge_design_raw
+        .map(|v| round1(v as f64 / 1000.0))
+        .unwrap_or(0.0);
 
     let energy_now_wh = read_i64(&bat, "energy_now")
         .map(|uwh| round2(uwh as f64 / 1_000_000.0))
@@ -213,7 +220,10 @@ mod tests {
 
     #[test]
     fn bracketed_selection_parser() {
-        assert_eq!(extract_bracketed("[auto] inhibit-charge force-discharge"), "auto");
+        assert_eq!(
+            extract_bracketed("[auto] inhibit-charge force-discharge"),
+            "auto"
+        );
         assert_eq!(extract_bracketed("C [PD]"), "PD");
         assert_eq!(extract_bracketed("[C] PD"), "C");
     }

@@ -31,10 +31,9 @@ impl FanPreset {
                     return Ok(if rpm == 0 { Self::Auto } else { Self::Rpm(rpm) });
                 }
                 let pct_str = s.strip_suffix('%').unwrap_or(&s);
-                let pct: u8 = pct_str
-                    .trim()
-                    .parse()
-                    .map_err(|_| format!("invalid fan preset '{input}' (use auto, 25, 50, 80, max, or <N>rpm)"))?;
+                let pct: u8 = pct_str.trim().parse().map_err(|_| {
+                    format!("invalid fan preset '{input}' (use auto, 25, 50, 80, max, or <N>rpm)")
+                })?;
                 if pct == 0 {
                     Ok(Self::Auto)
                 } else if pct >= 100 {
@@ -93,7 +92,9 @@ fn find_macsmc_fan_nodes() -> Vec<FanNode> {
         if source != "macsmc_hwmon" {
             continue;
         }
-        let Ok(files) = fs::read_dir(&dir) else { continue };
+        let Ok(files) = fs::read_dir(&dir) else {
+            continue;
+        };
         let mut target_files: Vec<String> = files
             .flatten()
             .filter_map(|e| {
@@ -185,9 +186,12 @@ pub fn probe_fan_control_status() -> FanControlStatus {
 
     let dt_manual_enabled = dt_has_fan_manual_control();
     let any_writable_mode = nodes.iter().any(|n| (n.mode & 0o222) != 0);
-    let direct_user_writable = nodes
-        .iter()
-        .all(|n| fs::OpenOptions::new().write(true).open(&n.target_path).is_ok());
+    let direct_user_writable = nodes.iter().all(|n| {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&n.target_path)
+            .is_ok()
+    });
     let has_helper = find_trusted_fan_helper().is_some();
 
     if !any_writable_mode {
@@ -299,10 +303,9 @@ where
     for &idx in succeeded.iter().rev() {
         let node = &nodes[idx];
         match writer(&node.target_path, node.prior_rpm) {
-            Ok(()) => rollback_notes.push((
-                idx,
-                format!("rolled back to {}", fmt_state(node.prior_rpm)),
-            )),
+            Ok(()) => {
+                rollback_notes.push((idx, format!("rolled back to {}", fmt_state(node.prior_rpm))))
+            }
             Err(rb_err) => {
                 if node.prior_rpm != 0 && writer(&node.target_path, 0).is_ok() {
                     rollback_notes.push((
@@ -407,7 +410,9 @@ pub fn apply_battery_charge_limit(limit: u8) -> Result<String, String> {
     }
     let helper = Path::new("/usr/bin/omarchy-battery-charge-limit");
     if !is_trusted_root_binary(helper) {
-        return Err("omarchy-battery-charge-limit not installed as a root-owned binary.".to_string());
+        return Err(
+            "omarchy-battery-charge-limit not installed as a root-owned binary.".to_string(),
+        );
     }
 
     let is_root = unsafe { libc::geteuid() } == 0;
@@ -468,7 +473,9 @@ fn dt_has_fan_manual_control() -> bool {
             continue;
         }
         let hwmon = entry.path().join("hwmon");
-        let Ok(children) = fs::read_dir(&hwmon) else { continue };
+        let Ok(children) = fs::read_dir(&hwmon) else {
+            continue;
+        };
         for child in children.flatten() {
             let cname = child.file_name().to_string_lossy().into_owned();
             if cname.starts_with("fan-") && child.path().join("apple,fan-manual-control").exists() {
@@ -534,13 +541,16 @@ mod tests {
 
     #[test]
     fn rejects_non_root_or_missing_helper_paths() {
-        let tmp = std::env::temp_dir().join(format!("stats-untrusted-helper-{}", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("stats-untrusted-helper-{}", std::process::id()));
         let _ = fs::write(&tmp, b"#!/bin/sh\n");
         if unsafe { libc::geteuid() } != 0 {
             assert!(!is_trusted_root_binary(&tmp));
         }
         let _ = fs::remove_file(&tmp);
-        assert!(!is_trusted_root_binary(Path::new("/nonexistent/omarchy-stats-fan-helper")));
+        assert!(!is_trusted_root_binary(Path::new(
+            "/nonexistent/omarchy-stats-fan-helper"
+        )));
     }
 
     #[test]
@@ -607,7 +617,10 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             auto_calls,
-            vec![("fan1_target".to_string(), 0), ("fan2_target".to_string(), 0)]
+            vec![
+                ("fan1_target".to_string(), 0),
+                ("fan2_target".to_string(), 0)
+            ]
         );
         assert!(auto_err.contains("Left Fan: failed to restore auto"));
         assert!(auto_err.contains("Right Fan: Auto (SMC)"));

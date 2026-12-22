@@ -44,9 +44,9 @@ fn parse_args() -> Result<Option<Config>, String> {
             }
             "--fan-status" => cfg.mode = Mode::FanStatus,
             "--fan" => {
-                let val = args
-                    .next()
-                    .ok_or_else(|| "--fan requires a preset (auto, 25, 50, 80, max, or <N>rpm)".to_string())?;
+                let val = args.next().ok_or_else(|| {
+                    "--fan requires a preset (auto, 25, 50, 80, max, or <N>rpm)".to_string()
+                })?;
                 cfg.mode = Mode::FanSet(FanPreset::parse(&val)?);
             }
             "--charge-limit" => {
@@ -134,7 +134,11 @@ fn main() {
             let mut engine = CollectorEngine::new();
             let snap = engine.sample();
             let fc = probe_fan_control_status();
-            println!("Manual fan control: {} ({})", if fc.supported { "UNLOCKED" } else { "LOCKED" }, fc.reason);
+            println!(
+                "Manual fan control: {} ({})",
+                if fc.supported { "UNLOCKED" } else { "LOCKED" },
+                fc.reason
+            );
             for f in &snap.sensors.fans {
                 println!(
                     "  {}: {} RPM (target {:?} | min {} | max {})",

@@ -166,10 +166,16 @@ impl GpuCollector {
 
         for entry in proc_entries.flatten() {
             let fname = entry.file_name();
-            let Some(pid_str) = fname.to_str() else { continue };
-            let Ok(pid) = pid_str.parse::<u32>() else { continue };
+            let Some(pid_str) = fname.to_str() else {
+                continue;
+            };
+            let Ok(pid) = pid_str.parse::<u32>() else {
+                continue;
+            };
 
-            let Ok(fds) = fs::read_dir(format!("/proc/{pid}/fdinfo")) else { continue };
+            let Ok(fds) = fs::read_dir(format!("/proc/{pid}/fdinfo")) else {
+                continue;
+            };
 
             let mut seen_clients: HashSet<String> = HashSet::new();
             let mut resident_bytes: u64 = 0;
@@ -177,7 +183,9 @@ impl GpuCollector {
             let mut has_drm = false;
 
             for fd in fds.flatten() {
-                let Ok(content) = fs::read_to_string(fd.path()) else { continue };
+                let Ok(content) = fs::read_to_string(fd.path()) else {
+                    continue;
+                };
                 if !content.contains("drm-driver:") {
                     continue;
                 }
@@ -245,13 +253,11 @@ impl GpuCollector {
         self.prev_proc_time = Some(now);
 
         results.sort_by(|a, b| {
-            b.resident_bytes
-                .cmp(&a.resident_bytes)
-                .then_with(|| {
-                    b.active_pct
-                        .partial_cmp(&a.active_pct)
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                })
+            b.resident_bytes.cmp(&a.resident_bytes).then_with(|| {
+                b.active_pct
+                    .partial_cmp(&a.active_pct)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
         });
         results.truncate(6);
         self.cached_top_procs = results;

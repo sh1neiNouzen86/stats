@@ -51,8 +51,12 @@ fn probe_bluetooth() -> Vec<BluetoothDevice> {
     {
         let text = String::from_utf8_lossy(&out.stdout);
         for line in text.lines() {
-            let Some(rest) = line.strip_prefix("Device ") else { continue };
-            let Some((addr, name)) = rest.split_once(' ') else { continue };
+            let Some(rest) = line.strip_prefix("Device ") else {
+                continue;
+            };
+            let Some((addr, name)) = rest.split_once(' ') else {
+                continue;
+            };
             let addr_clean = addr.trim().to_uppercase();
             let name_clean = name.trim().to_string();
             let mut battery_pct = None;

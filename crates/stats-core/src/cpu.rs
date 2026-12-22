@@ -202,12 +202,20 @@ impl CpuCollector {
 
         for entry in entries.flatten() {
             let fname = entry.file_name();
-            let Some(name_str) = fname.to_str() else { continue };
-            let Ok(pid) = name_str.parse::<u32>() else { continue };
+            let Some(name_str) = fname.to_str() else {
+                continue;
+            };
+            let Ok(pid) = name_str.parse::<u32>() else {
+                continue;
+            };
 
-            let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
+            let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+                continue;
+            };
             let Some(open) = stat.find('(') else { continue };
-            let Some(close) = stat.rfind(')') else { continue };
+            let Some(close) = stat.rfind(')') else {
+                continue;
+            };
             if close <= open {
                 continue;
             }
@@ -291,8 +299,12 @@ fn discover_topology() -> Vec<CoreMeta> {
     if let Ok(entries) = fs::read_dir("/sys/devices/system/cpu") {
         for entry in entries.flatten() {
             let fname = entry.file_name().to_string_lossy().to_string();
-            let Some(num_str) = fname.strip_prefix("cpu") else { continue };
-            let Ok(id) = num_str.parse::<usize>() else { continue };
+            let Some(num_str) = fname.strip_prefix("cpu") else {
+                continue;
+            };
+            let Ok(id) = num_str.parse::<usize>() else {
+                continue;
+            };
 
             let base = entry.path();
             let cluster_id = read_trimmed(&format!("{}/topology/cluster_id", base.display()))
@@ -339,8 +351,8 @@ fn read_core_freq_mhz(cpu_id: usize, policy_path: Option<&str>) -> f64 {
         return khz / 1000.0;
     }
     if let Some(policy) = policy_path
-        && let Some(khz) = read_trimmed(&format!("{policy}/scaling_cur_freq"))
-            .and_then(|s| s.parse::<f64>().ok())
+        && let Some(khz) =
+            read_trimmed(&format!("{policy}/scaling_cur_freq")).and_then(|s| s.parse::<f64>().ok())
     {
         return khz / 1000.0;
     }

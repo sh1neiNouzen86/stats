@@ -1,10 +1,13 @@
-use std::fs;
 use crate::schema::SystemInfo;
+use std::fs;
 
 pub fn read_trimmed(path: &str) -> Option<String> {
     fs::read_to_string(path)
         .ok()
-        .map(|s| s.trim_matches(|c: char| c.is_whitespace() || c == '\0').to_string())
+        .map(|s| {
+            s.trim_matches(|c: char| c.is_whitespace() || c == '\0')
+                .to_string()
+        })
         .filter(|s| !s.is_empty())
 }
 
@@ -34,8 +37,8 @@ pub fn detect_chip(model: &str) -> String {
     }
 
     for chip in [
-        "M4 Max", "M4 Pro", "M4", "M3 Ultra", "M3 Max", "M3 Pro", "M3",
-        "M2 Ultra", "M2 Max", "M2 Pro", "M2", "M1 Ultra", "M1 Max", "M1 Pro", "M1",
+        "M4 Max", "M4 Pro", "M4", "M3 Ultra", "M3 Max", "M3 Pro", "M3", "M2 Ultra", "M2 Max",
+        "M2 Pro", "M2", "M1 Ultra", "M1 Max", "M1 Pro", "M1",
     ] {
         if model.contains(chip) {
             return format!("Apple {chip}");
@@ -73,8 +76,8 @@ impl SystemCollector {
             .unwrap_or_else(|| "Linux Machine".to_string());
         let chip = detect_chip(&model);
         let arch = std::env::consts::ARCH.to_string();
-        let kernel = read_trimmed("/proc/sys/kernel/osrelease")
-            .unwrap_or_else(|| "unknown".to_string());
+        let kernel =
+            read_trimmed("/proc/sys/kernel/osrelease").unwrap_or_else(|| "unknown".to_string());
         let hostname = read_trimmed("/proc/sys/kernel/hostname")
             .or_else(|| read_trimmed("/etc/hostname"))
             .unwrap_or_else(|| "localhost".to_string());

@@ -231,11 +231,20 @@ impl NetworkCollector {
             } else if let Some(v) = l.strip_prefix("freq:") {
                 freq_mhz = v.trim().parse::<f64>().ok();
             } else if let Some(v) = l.strip_prefix("signal:") {
-                signal_dbm = v.split_whitespace().next().and_then(|s| s.parse::<i32>().ok());
+                signal_dbm = v
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<i32>().ok());
             } else if let Some(v) = l.strip_prefix("rx bitrate:") {
-                rx_mbps = v.split_whitespace().next().and_then(|s| s.parse::<f64>().ok());
+                rx_mbps = v
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<f64>().ok());
             } else if let Some(v) = l.strip_prefix("tx bitrate:") {
-                tx_mbps = v.split_whitespace().next().and_then(|s| s.parse::<f64>().ok());
+                tx_mbps = v
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<f64>().ok());
             }
         }
 
@@ -317,7 +326,9 @@ fn read_proc_net_dev() -> HashMap<String, (u64, u64)> {
         return map;
     };
     for line in content.lines().skip(2) {
-        let Some((name_part, rest)) = line.split_once(':') else { continue };
+        let Some((name_part, rest)) = line.split_once(':') else {
+            continue;
+        };
         let name = name_part.trim().to_string();
         let fields: Vec<&str> = rest.split_whitespace().collect();
         if fields.len() < 10 {
@@ -335,7 +346,9 @@ fn read_proc_net_wireless(iface: &str) -> (Option<i32>, Option<u32>) {
         return (None, None);
     };
     for line in content.lines().skip(2) {
-        let Some((name_part, rest)) = line.split_once(':') else { continue };
+        let Some((name_part, rest)) = line.split_once(':') else {
+            continue;
+        };
         if name_part.trim() != iface {
             continue;
         }

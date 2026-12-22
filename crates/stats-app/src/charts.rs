@@ -1,6 +1,4 @@
-use gpui::{
-    AnyElement, Div, PathBuilder, Rgba, canvas, div, point, prelude::*, px, rgb,
-};
+use gpui::{AnyElement, Div, PathBuilder, Rgba, canvas, div, point, prelude::*, px, rgb};
 use stats_core::theme::{OmarchyTheme, RgbColor};
 
 pub fn gpui_rgb(c: RgbColor) -> Rgba {
@@ -51,7 +49,12 @@ pub fn stat_tile(theme: &OmarchyTheme, label: &str, value: String, value_color: 
         )
 }
 
-pub fn kv_row(theme: &OmarchyTheme, key: impl Into<String>, val: impl Into<String>, accent: bool) -> Div {
+pub fn kv_row(
+    theme: &OmarchyTheme,
+    key: impl Into<String>,
+    val: impl Into<String>,
+    accent: bool,
+) -> Div {
     div()
         .flex()
         .flex_row()
@@ -69,7 +72,11 @@ pub fn kv_row(theme: &OmarchyTheme, key: impl Into<String>, val: impl Into<Strin
             div()
                 .text_xs()
                 .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(gpui_rgb(if accent { theme.accent } else { theme.foreground }))
+                .text_color(gpui_rgb(if accent {
+                    theme.accent
+                } else {
+                    theme.foreground
+                }))
                 .child(val.into()),
         )
 }
@@ -157,7 +164,10 @@ pub fn sparkline(
                         }
                     };
 
-                    let draw = |series: &[f64], stroke_col: Rgba, fill_col: Rgba, window: &mut gpui::Window| {
+                    let draw = |series: &[f64],
+                                stroke_col: Rgba,
+                                fill_col: Rgba,
+                                window: &mut gpui::Window| {
                         if series.len() < 2 {
                             return;
                         }

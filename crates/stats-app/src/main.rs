@@ -83,9 +83,7 @@ impl StatsDashboard {
                     .timer(Duration::from_millis(1200))
                     .await;
 
-                let paused = this
-                    .read_with(cx, |app, _| app.paused)
-                    .unwrap_or(true);
+                let paused = this.read_with(cx, |app, _| app.paused).unwrap_or(true);
                 if paused {
                     continue;
                 }
@@ -141,17 +139,15 @@ impl StatsDashboard {
                 .background_executor()
                 .spawn(async move { apply_fan_preset(preset) })
                 .await;
-            let _ = this.update(cx, |app, cx| {
-                match res {
-                    Ok(msg) => {
-                        app.active_fan_preset = Some(preset);
-                        app.control_message = Some((msg, false));
-                        app.force_refresh(cx);
-                    }
-                    Err(err) => {
-                        app.control_message = Some((err, true));
-                        cx.notify();
-                    }
+            let _ = this.update(cx, |app, cx| match res {
+                Ok(msg) => {
+                    app.active_fan_preset = Some(preset);
+                    app.control_message = Some((msg, false));
+                    app.force_refresh(cx);
+                }
+                Err(err) => {
+                    app.control_message = Some((err, true));
+                    cx.notify();
                 }
             });
         })
@@ -159,23 +155,24 @@ impl StatsDashboard {
     }
 
     fn apply_charge_limit(&mut self, limit: u8, cx: &mut Context<Self>) {
-        self.control_message = Some((format!("Setting SMC battery charge limit to {limit}%…"), false));
+        self.control_message = Some((
+            format!("Setting SMC battery charge limit to {limit}%…"),
+            false,
+        ));
         cx.notify();
         cx.spawn(async move |this, cx| {
             let res = cx
                 .background_executor()
                 .spawn(async move { apply_battery_charge_limit(limit) })
                 .await;
-            let _ = this.update(cx, |app, cx| {
-                match res {
-                    Ok(msg) => {
-                        app.control_message = Some((msg, false));
-                        app.force_refresh(cx);
-                    }
-                    Err(err) => {
-                        app.control_message = Some((err, true));
-                        cx.notify();
-                    }
+            let _ = this.update(cx, |app, cx| match res {
+                Ok(msg) => {
+                    app.control_message = Some((msg, false));
+                    app.force_refresh(cx);
+                }
+                Err(err) => {
+                    app.control_message = Some((err, true));
+                    cx.notify();
                 }
             });
         })
@@ -389,11 +386,7 @@ impl Render for StatsDashboard {
                             }))
                             .text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(gpui_rgb(if self.paused {
-                                theme.red
-                            } else {
-                                theme.green
-                            }))
+                            .text_color(gpui_rgb(if self.paused { theme.red } else { theme.green }))
                             .child(if self.paused { "Paused" } else { "Live" }),
                     ),
             );
@@ -412,7 +405,12 @@ impl Render for StatsDashboard {
             }
             ModuleTab::Network => views::render_network(&self.snapshot, &self.accumulator, &theme),
             ModuleTab::Battery => {
-                let bat_view = views::render_battery(&self.snapshot, &self.accumulator, &theme, self.fahrenheit);
+                let bat_view = views::render_battery(
+                    &self.snapshot,
+                    &self.accumulator,
+                    &theme,
+                    self.fahrenheit,
+                );
                 let cur_end = self.snapshot.battery.charge_end_threshold.unwrap_or(100);
                 let limit_bar = div()
                     .flex()
@@ -434,43 +432,48 @@ impl Render for StatsDashboard {
                                     .text_xs()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(gpui_rgb(theme.muted))
-                                    .child("SMC Battery Charge Limit (omarchy-battery-charge-limit)"),
+                                    .child(
+                                        "SMC Battery Charge Limit (omarchy-battery-charge-limit)",
+                                    ),
                             )
                             .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .gap_2()
-                                    .children([
-                                        (80u8, "80% Preserve"),
-                                        (100u8, "100% Full"),
-                                    ].into_iter().map(|(lim, label)| {
-                                        let active_btn = cur_end == u32::from(lim);
-                                        div()
-                                            .id(gpui::SharedString::from(format!("charge-limit-{lim}")))
-                                            .px_3()
-                                            .py_1()
-                                            .rounded(px(6.0))
-                                            .bg(if active_btn {
-                                                gpui_rgba(theme.accent, 0.24)
-                                            } else {
-                                                gpui_rgba(theme.foreground, 0.08)
-                                            })
-                                            .border_1()
-                                            .border_color(if active_btn {
-                                                gpui_rgb(theme.accent)
-                                            } else {
-                                                gpui_rgb(theme.border)
-                                            })
-                                            .cursor_pointer()
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.apply_charge_limit(lim, cx);
-                                            }))
-                                            .text_xs()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(gpui_rgb(if active_btn { theme.accent } else { theme.foreground }))
-                                            .child(label)
-                                    })),
+                                div().flex().flex_row().gap_2().children(
+                                    [(80u8, "80% Preserve"), (100u8, "100% Full")]
+                                        .into_iter()
+                                        .map(|(lim, label)| {
+                                            let active_btn = cur_end == u32::from(lim);
+                                            div()
+                                                .id(gpui::SharedString::from(format!(
+                                                    "charge-limit-{lim}"
+                                                )))
+                                                .px_3()
+                                                .py_1()
+                                                .rounded(px(6.0))
+                                                .bg(if active_btn {
+                                                    gpui_rgba(theme.accent, 0.24)
+                                                } else {
+                                                    gpui_rgba(theme.foreground, 0.08)
+                                                })
+                                                .border_1()
+                                                .border_color(if active_btn {
+                                                    gpui_rgb(theme.accent)
+                                                } else {
+                                                    gpui_rgb(theme.border)
+                                                })
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.apply_charge_limit(lim, cx);
+                                                }))
+                                                .text_xs()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(gpui_rgb(if active_btn {
+                                                    theme.accent
+                                                } else {
+                                                    theme.foreground
+                                                }))
+                                                .child(label)
+                                        }),
+                                ),
                             ),
                     )
                     .children(self.control_message.as_ref().map(|(msg, is_err)| {
@@ -489,7 +492,12 @@ impl Render for StatsDashboard {
                     .into_any_element()
             }
             ModuleTab::Sensors => {
-                let sensors_view = views::render_sensors(&self.snapshot, &self.accumulator, &theme, self.fahrenheit);
+                let sensors_view = views::render_sensors(
+                    &self.snapshot,
+                    &self.accumulator,
+                    &theme,
+                    self.fahrenheit,
+                );
                 let fc = &self.snapshot.sensors.fan_control;
                 let (min_rpm, max_rpm) = self
                     .snapshot
@@ -533,23 +541,54 @@ impl Render for StatsDashboard {
                                     })
                                     .text_xs()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(gpui_rgb(if fc.supported { theme.green } else { theme.yellow }))
-                                    .child(if fc.supported { "Unlocked" } else { "Read-Only DTB" }),
+                                    .text_color(gpui_rgb(if fc.supported {
+                                        theme.green
+                                    } else {
+                                        theme.yellow
+                                    }))
+                                    .child(if fc.supported {
+                                        "Unlocked"
+                                    } else {
+                                        "Read-Only DTB"
+                                    }),
                             ),
                     )
                     .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .gap_2()
-                            .w_full()
-                            .children([
+                        div().flex().flex_row().gap_2().w_full().children(
+                            [
                                 (FanPreset::Auto, "Auto".to_string()),
-                                (FanPreset::Percent(25), format!("25% · {}", FanPreset::Percent(25).target_rpm(min_rpm, max_rpm))),
-                                (FanPreset::Percent(50), format!("50% · {}", FanPreset::Percent(50).target_rpm(min_rpm, max_rpm))),
-                                (FanPreset::Percent(80), format!("80% · {}", FanPreset::Percent(80).target_rpm(min_rpm, max_rpm))),
-                                (FanPreset::Max, format!("Max · {}", FanPreset::Max.target_rpm(min_rpm, max_rpm))),
-                            ].into_iter().enumerate().map(|(idx, (preset, label))| {
+                                (
+                                    FanPreset::Percent(25),
+                                    format!(
+                                        "25% · {}",
+                                        FanPreset::Percent(25).target_rpm(min_rpm, max_rpm)
+                                    ),
+                                ),
+                                (
+                                    FanPreset::Percent(50),
+                                    format!(
+                                        "50% · {}",
+                                        FanPreset::Percent(50).target_rpm(min_rpm, max_rpm)
+                                    ),
+                                ),
+                                (
+                                    FanPreset::Percent(80),
+                                    format!(
+                                        "80% · {}",
+                                        FanPreset::Percent(80).target_rpm(min_rpm, max_rpm)
+                                    ),
+                                ),
+                                (
+                                    FanPreset::Max,
+                                    format!(
+                                        "Max · {}",
+                                        FanPreset::Max.target_rpm(min_rpm, max_rpm)
+                                    ),
+                                ),
+                            ]
+                            .into_iter()
+                            .enumerate()
+                            .map(|(idx, (preset, label))| {
                                 let selected = self.active_fan_preset == Some(preset);
                                 div()
                                     .id(gpui::SharedString::from(format!("fan-preset-{idx}")))
@@ -578,9 +617,14 @@ impl Render for StatsDashboard {
                                     }))
                                     .text_xs()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(gpui_rgb(if selected { theme.accent } else { theme.foreground }))
+                                    .text_color(gpui_rgb(if selected {
+                                        theme.accent
+                                    } else {
+                                        theme.foreground
+                                    }))
                                     .child(label)
-                            })),
+                            }),
+                        ),
                     )
                     .child(
                         div()
@@ -652,35 +696,39 @@ impl Render for StatsDashboard {
                                     .pb_1()
                                     .child("Keyboard Shortcuts"),
                             )
-                            .children([
-                                ("0 – 9", "Switch directly to Overview or module"),
-                                ("Tab / Shift+Tab", "Next / previous module"),
-                                ("J / K", "Next / previous module"),
-                                ("Space", "Pause or resume live telemetry"),
-                                ("U", "Toggle °C / °F temperature units"),
-                                ("R", "Force sample & reload Omarchy theme"),
-                                ("?", "Show or hide shortcuts"),
-                                ("Q / Esc", "Close overlay or quit"),
-                            ].into_iter().map(|(k, desc)| {
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .justify_between()
-                                    .gap_3()
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_color(gpui_rgb(theme.accent))
-                                            .child(k),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(gpui_rgb(theme.foreground))
-                                            .child(desc),
-                                    )
-                            })),
+                            .children(
+                                [
+                                    ("0 – 9", "Switch directly to Overview or module"),
+                                    ("Tab / Shift+Tab", "Next / previous module"),
+                                    ("J / K", "Next / previous module"),
+                                    ("Space", "Pause or resume live telemetry"),
+                                    ("U", "Toggle °C / °F temperature units"),
+                                    ("R", "Force sample & reload Omarchy theme"),
+                                    ("?", "Show or hide shortcuts"),
+                                    ("Q / Esc", "Close overlay or quit"),
+                                ]
+                                .into_iter()
+                                .map(|(k, desc)| {
+                                    div()
+                                        .flex()
+                                        .flex_row()
+                                        .justify_between()
+                                        .gap_3()
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(gpui_rgb(theme.accent))
+                                                .child(k),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(gpui_rgb(theme.foreground))
+                                                .child(desc),
+                                        )
+                                }),
+                            ),
                     ),
             )
         } else {

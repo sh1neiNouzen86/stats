@@ -45,15 +45,13 @@ impl DiskCollector {
                 if dt > 0.0 {
                     let dr_bytes =
                         current.sectors_read.saturating_sub(prev.sectors_read) as f64 * 512.0;
-                    let dw_bytes = current
-                        .sectors_written
-                        .saturating_sub(prev.sectors_written) as f64
-                        * 512.0;
-                    let dr_io =
-                        current.reads_completed.saturating_sub(prev.reads_completed) as f64;
+                    let dw_bytes =
+                        current.sectors_written.saturating_sub(prev.sectors_written) as f64 * 512.0;
+                    let dr_io = current.reads_completed.saturating_sub(prev.reads_completed) as f64;
                     let dw_io = current
                         .writes_completed
-                        .saturating_sub(prev.writes_completed) as f64;
+                        .saturating_sub(prev.writes_completed)
+                        as f64;
                     (dr_bytes / dt, dw_bytes / dt, dr_io / dt, dw_io / dt)
                 } else {
                     (0.0, 0.0, 0.0, 0.0)
@@ -99,10 +97,16 @@ impl DiskCollector {
 
         for entry in entries.flatten() {
             let fname = entry.file_name();
-            let Some(pid_str) = fname.to_str() else { continue };
-            let Ok(pid) = pid_str.parse::<u32>() else { continue };
+            let Some(pid_str) = fname.to_str() else {
+                continue;
+            };
+            let Ok(pid) = pid_str.parse::<u32>() else {
+                continue;
+            };
 
-            let Ok(content) = fs::read_to_string(format!("/proc/{pid}/io")) else { continue };
+            let Ok(content) = fs::read_to_string(format!("/proc/{pid}/io")) else {
+                continue;
+            };
             let mut rbytes: u64 = 0;
             let mut wbytes: u64 = 0;
             for line in content.lines() {

@@ -55,7 +55,9 @@ fn read_meminfo() -> HashMap<String, u64> {
         return map;
     };
     for line in content.lines() {
-        let Some((k, rest)) = line.split_once(':') else { continue };
+        let Some((k, rest)) = line.split_once(':') else {
+            continue;
+        };
         let val_kb: u64 = rest
             .split_whitespace()
             .next()

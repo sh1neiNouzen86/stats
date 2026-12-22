@@ -93,7 +93,11 @@ pub fn render_overview(
             theme,
             "CPU",
             format!("{:.1}%", snap.cpu.total_pct),
-            if snap.cpu.total_pct >= 85.0 { theme.red } else { theme.accent },
+            if snap.cpu.total_pct >= 85.0 {
+                theme.red
+            } else {
+                theme.accent
+            },
         ))
         .child(sparkline(
             theme,
@@ -118,7 +122,10 @@ pub fn render_overview(
         .child(kv_row(
             theme,
             "Load",
-            format!("{:.2} / {:.2} / {:.2}", snap.cpu.load_1, snap.cpu.load_5, snap.cpu.load_15),
+            format!(
+                "{:.2} / {:.2} / {:.2}",
+                snap.cpu.load_1, snap.cpu.load_5, snap.cpu.load_15
+            ),
             false,
         ));
 
@@ -132,7 +139,11 @@ pub fn render_overview(
             } else {
                 "N/A".to_string()
             },
-            if snap.gpu.usage_pct >= 85.0 { theme.red } else { theme.blue },
+            if snap.gpu.usage_pct >= 85.0 {
+                theme.red
+            } else {
+                theme.blue
+            },
         ))
         .child(sparkline(
             theme,
@@ -146,7 +157,11 @@ pub fn render_overview(
         .child(kv_row(
             theme,
             "Clock / Power",
-            format!("{} · {:.2} W", fmt::freq(snap.gpu.freq_mhz), snap.gpu.power_w),
+            format!(
+                "{} · {:.2} W",
+                fmt::freq(snap.gpu.freq_mhz),
+                snap.gpu.power_w
+            ),
             false,
         ))
         .child(kv_row(
@@ -166,7 +181,11 @@ pub fn render_overview(
             theme,
             "Unified Memory",
             format!("{:.1}%", snap.ram.used_pct),
-            if snap.ram.used_pct >= 85.0 { theme.red } else { theme.green },
+            if snap.ram.used_pct >= 85.0 {
+                theme.red
+            } else {
+                theme.green
+            },
         ))
         .child(sparkline(
             theme,
@@ -180,7 +199,11 @@ pub fn render_overview(
         .child(kv_row(
             theme,
             "Used / Total",
-            format!("{} / {}", fmt::bytes(snap.ram.used_bytes), fmt::bytes(snap.ram.total_bytes)),
+            format!(
+                "{} / {}",
+                fmt::bytes(snap.ram.used_bytes),
+                fmt::bytes(snap.ram.total_bytes)
+            ),
             false,
         ))
         .child(kv_row(
@@ -279,7 +302,10 @@ pub fn render_overview(
         .child(kv_row(
             theme,
             "Health / Cycles",
-            format!("{:.1}% · {} cycles", snap.battery.health_pct, snap.battery.cycle_count),
+            format!(
+                "{:.1}% · {} cycles",
+                snap.battery.health_pct, snap.battery.cycle_count
+            ),
             false,
         ))
         .child(kv_row(
@@ -401,22 +427,72 @@ pub fn render_overview(
         .flex_col()
         .gap_3()
         .w_full()
-        .child(div().flex().flex_row().gap_3().w_full().child(cpu_card).child(gpu_card).child(ram_card))
-        .child(div().flex().flex_row().gap_3().w_full().child(power_card).child(bat_card).child(net_card))
-        .child(div().flex().flex_row().gap_3().w_full().child(disk_card).child(clock_card))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .w_full()
+                .child(cpu_card)
+                .child(gpu_card)
+                .child(ram_card),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .w_full()
+                .child(power_card)
+                .child(bat_card)
+                .child(net_card),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .w_full()
+                .child(disk_card)
+                .child(clock_card),
+        )
         .into_any_element()
 }
 
-pub fn render_cpu(snap: &TelemetrySnapshot, acc: &HistoryAccumulator, theme: &OmarchyTheme) -> AnyElement {
+pub fn render_cpu(
+    snap: &TelemetrySnapshot,
+    acc: &HistoryAccumulator,
+    theme: &OmarchyTheme,
+) -> AnyElement {
     let tiles = div()
         .flex()
         .flex_row()
         .gap_2()
         .w_full()
-        .child(stat_tile(theme, "Total", format!("{:.1}%", snap.cpu.total_pct), theme.accent))
-        .child(stat_tile(theme, "User", format!("{:.1}%", snap.cpu.user_pct), theme.green))
-        .child(stat_tile(theme, "System", format!("{:.1}%", snap.cpu.system_pct), theme.red))
-        .child(stat_tile(theme, "I/O Wait", format!("{:.1}%", snap.cpu.iowait_pct), theme.yellow))
+        .child(stat_tile(
+            theme,
+            "Total",
+            format!("{:.1}%", snap.cpu.total_pct),
+            theme.accent,
+        ))
+        .child(stat_tile(
+            theme,
+            "User",
+            format!("{:.1}%", snap.cpu.user_pct),
+            theme.green,
+        ))
+        .child(stat_tile(
+            theme,
+            "System",
+            format!("{:.1}%", snap.cpu.system_pct),
+            theme.red,
+        ))
+        .child(stat_tile(
+            theme,
+            "I/O Wait",
+            format!("{:.1}%", snap.cpu.iowait_pct),
+            theme.yellow,
+        ))
         .child(stat_tile(
             theme,
             "Avg / Peak",
@@ -424,30 +500,40 @@ pub fn render_cpu(snap: &TelemetrySnapshot, acc: &HistoryAccumulator, theme: &Om
             theme.cyan,
         ));
 
-    let clusters_row = div()
-        .flex()
-        .flex_row()
-        .gap_3()
-        .w_full()
-        .children(snap.cpu.clusters.iter().map(|c| {
-            let color = if c.kind == "P" { theme.accent } else { theme.cyan };
-            card(theme)
-                .flex_1()
-                .child(card_header(
-                    theme,
-                    &format!("{} ({} cores)", c.name, c.core_count),
-                    format!("{:.1}%", c.usage_pct),
-                    color,
-                ))
-                .child(metric_bar(theme, c.usage_pct, color, 8.0))
-                .child(kv_row(
-                    theme,
-                    "Frequency",
-                    format!("{} ({} – {})", fmt::freq(c.freq_mhz), fmt::freq(c.min_mhz), fmt::freq(c.max_mhz)),
-                    false,
-                ))
-                .child(kv_row(theme, "Governor", &c.governor, false))
-        }));
+    let clusters_row =
+        div()
+            .flex()
+            .flex_row()
+            .gap_3()
+            .w_full()
+            .children(snap.cpu.clusters.iter().map(|c| {
+                let color = if c.kind == "P" {
+                    theme.accent
+                } else {
+                    theme.cyan
+                };
+                card(theme)
+                    .flex_1()
+                    .child(card_header(
+                        theme,
+                        &format!("{} ({} cores)", c.name, c.core_count),
+                        format!("{:.1}%", c.usage_pct),
+                        color,
+                    ))
+                    .child(metric_bar(theme, c.usage_pct, color, 8.0))
+                    .child(kv_row(
+                        theme,
+                        "Frequency",
+                        format!(
+                            "{} ({} – {})",
+                            fmt::freq(c.freq_mhz),
+                            fmt::freq(c.min_mhz),
+                            fmt::freq(c.max_mhz)
+                        ),
+                        false,
+                    ))
+                    .child(kv_row(theme, "Governor", &c.governor, false))
+            }));
 
     let cores_card = card(theme)
         .w_full()
@@ -459,7 +545,11 @@ pub fn render_cpu(snap: &TelemetrySnapshot, acc: &HistoryAccumulator, theme: &Om
                 .gap_2()
                 .w_full()
                 .children(snap.cpu.cores.iter().map(|core| {
-                    let color = if core.kind == "P" { theme.accent } else { theme.cyan };
+                    let color = if core.kind == "P" {
+                        theme.accent
+                    } else {
+                        theme.cyan
+                    };
                     let h_ratio = (core.usage_pct.clamp(0.0, 100.0) / 100.0) as f32;
                     div()
                         .flex()
@@ -524,7 +614,15 @@ pub fn render_cpu(snap: &TelemetrySnapshot, acc: &HistoryAccumulator, theme: &Om
         .gap_3()
         .w_full()
         .child(tiles)
-        .child(sparkline(theme, acc.cpu.values(), None, Some(100.0), theme.accent, theme.cyan, 90.0))
+        .child(sparkline(
+            theme,
+            acc.cpu.values(),
+            None,
+            Some(100.0),
+            theme.accent,
+            theme.cyan,
+            90.0,
+        ))
         .child(clusters_row)
         .child(cores_card)
         .child(procs_card)
@@ -542,10 +640,30 @@ pub fn render_gpu(
         .flex_row()
         .gap_2()
         .w_full()
-        .child(stat_tile(theme, "Utilization", format!("{:.1}%", snap.gpu.usage_pct), theme.blue))
-        .child(stat_tile(theme, "Frequency", fmt::freq(snap.gpu.freq_mhz), theme.cyan))
-        .child(stat_tile(theme, "Power", format!("{:.2} W", snap.gpu.power_w), theme.yellow))
-        .child(stat_tile(theme, "Die Temp", fmt::temp(snap.gpu.temp_c, fahrenheit), theme.red))
+        .child(stat_tile(
+            theme,
+            "Utilization",
+            format!("{:.1}%", snap.gpu.usage_pct),
+            theme.blue,
+        ))
+        .child(stat_tile(
+            theme,
+            "Frequency",
+            fmt::freq(snap.gpu.freq_mhz),
+            theme.cyan,
+        ))
+        .child(stat_tile(
+            theme,
+            "Power",
+            format!("{:.2} W", snap.gpu.power_w),
+            theme.yellow,
+        ))
+        .child(stat_tile(
+            theme,
+            "Die Temp",
+            fmt::temp(snap.gpu.temp_c, fahrenheit),
+            theme.red,
+        ))
         .child(stat_tile(
             theme,
             "P-State / Jobs",
@@ -559,14 +677,39 @@ pub fn render_gpu(
         .child(card_header(
             theme,
             "Unified Apple AGX GPU Memory",
-            format!("{} / {} ({:.1}%)", fmt::bytes(vram_used), fmt::bytes(snap.gpu.mem_limit_bytes), snap.gpu.mem_used_pct),
+            format!(
+                "{} / {} ({:.1}%)",
+                fmt::bytes(vram_used),
+                fmt::bytes(snap.gpu.mem_limit_bytes),
+                snap.gpu.mem_used_pct
+            ),
             theme.blue,
         ))
         .child(metric_bar(theme, snap.gpu.mem_used_pct, theme.blue, 10.0))
-        .child(kv_row(theme, "User Resident", fmt::bytes(snap.gpu.mem_resident_bytes), false))
-        .child(kv_row(theme, "User Committed", fmt::bytes(snap.gpu.mem_committed_bytes), false))
-        .child(kv_row(theme, "Kernel Resident", fmt::bytes(snap.gpu.mem_kernel_bytes), false))
-        .child(kv_row(theme, "Per-Client Limit", fmt::bytes(snap.gpu.mem_client_limit_bytes), false));
+        .child(kv_row(
+            theme,
+            "User Resident",
+            fmt::bytes(snap.gpu.mem_resident_bytes),
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "User Committed",
+            fmt::bytes(snap.gpu.mem_committed_bytes),
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "Kernel Resident",
+            fmt::bytes(snap.gpu.mem_kernel_bytes),
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "Per-Client Limit",
+            fmt::bytes(snap.gpu.mem_client_limit_bytes),
+            false,
+        ));
 
     let clients_card = card(theme)
         .w_full()
@@ -575,7 +718,11 @@ pub fn render_gpu(
             kv_row(
                 theme,
                 format!("{} (PID {})", p.name, p.pid),
-                format!("{} · {:.1}% active", fmt::bytes(p.resident_bytes), p.active_pct),
+                format!(
+                    "{} · {:.1}% active",
+                    fmt::bytes(p.resident_bytes),
+                    p.active_pct
+                ),
                 true,
             )
         }));
@@ -586,13 +733,25 @@ pub fn render_gpu(
         .gap_3()
         .w_full()
         .child(tiles)
-        .child(sparkline(theme, acc.gpu.values(), None, Some(100.0), theme.blue, theme.cyan, 90.0))
+        .child(sparkline(
+            theme,
+            acc.gpu.values(),
+            None,
+            Some(100.0),
+            theme.blue,
+            theme.cyan,
+            90.0,
+        ))
         .child(vram_card)
         .child(clients_card)
         .into_any_element()
 }
 
-pub fn render_ram(snap: &TelemetrySnapshot, acc: &HistoryAccumulator, theme: &OmarchyTheme) -> AnyElement {
+pub fn render_ram(
+    snap: &TelemetrySnapshot,
+    acc: &HistoryAccumulator,
+    theme: &OmarchyTheme,
+) -> AnyElement {
     let psi_color = match snap.ram.pressure.level.as_str() {
         "critical" => theme.red,
         "warn" => theme.yellow,
@@ -604,44 +763,145 @@ pub fn render_ram(snap: &TelemetrySnapshot, acc: &HistoryAccumulator, theme: &Om
         .flex_row()
         .gap_2()
         .w_full()
-        .child(stat_tile(theme, "Used", format!("{} ({:.1}%)", fmt::bytes(snap.ram.used_bytes), snap.ram.used_pct), theme.green))
-        .child(stat_tile(theme, "Available", fmt::bytes(snap.ram.available_bytes), theme.cyan))
-        .child(stat_tile(theme, "Cached", fmt::bytes(snap.ram.cached_bytes), theme.blue))
-        .child(stat_tile(theme, "Swap", format!("{} / {}", fmt::bytes(snap.ram.swap_used_bytes), fmt::bytes(snap.ram.swap_total_bytes)), theme.magenta))
-        .child(stat_tile(theme, "PSI Pressure", format!("{} ({:.2}%)", snap.ram.pressure.level.to_uppercase(), snap.ram.pressure.some_avg10), psi_color));
+        .child(stat_tile(
+            theme,
+            "Used",
+            format!(
+                "{} ({:.1}%)",
+                fmt::bytes(snap.ram.used_bytes),
+                snap.ram.used_pct
+            ),
+            theme.green,
+        ))
+        .child(stat_tile(
+            theme,
+            "Available",
+            fmt::bytes(snap.ram.available_bytes),
+            theme.cyan,
+        ))
+        .child(stat_tile(
+            theme,
+            "Cached",
+            fmt::bytes(snap.ram.cached_bytes),
+            theme.blue,
+        ))
+        .child(stat_tile(
+            theme,
+            "Swap",
+            format!(
+                "{} / {}",
+                fmt::bytes(snap.ram.swap_used_bytes),
+                fmt::bytes(snap.ram.swap_total_bytes)
+            ),
+            theme.magenta,
+        ))
+        .child(stat_tile(
+            theme,
+            "PSI Pressure",
+            format!(
+                "{} ({:.2}%)",
+                snap.ram.pressure.level.to_uppercase(),
+                snap.ram.pressure.some_avg10
+            ),
+            psi_color,
+        ));
 
     let details_card = card(theme)
         .flex_1()
         .child(section_title(theme, "Memory Breakdown"))
         .child(metric_bar(theme, snap.ram.used_pct, theme.green, 10.0))
-        .child(kv_row(theme, "Total Unified RAM", fmt::bytes(snap.ram.total_bytes), false))
-        .child(kv_row(theme, "Active", fmt::bytes(snap.ram.active_bytes), false))
-        .child(kv_row(theme, "Inactive", fmt::bytes(snap.ram.inactive_bytes), false))
-        .child(kv_row(theme, "Buffers", fmt::bytes(snap.ram.buffers_bytes), false))
-        .child(kv_row(theme, "Unevictable / Wired", fmt::bytes(snap.ram.unevictable_bytes), false));
+        .child(kv_row(
+            theme,
+            "Total Unified RAM",
+            fmt::bytes(snap.ram.total_bytes),
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "Active",
+            fmt::bytes(snap.ram.active_bytes),
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "Inactive",
+            fmt::bytes(snap.ram.inactive_bytes),
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "Buffers",
+            fmt::bytes(snap.ram.buffers_bytes),
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "Unevictable / Wired",
+            fmt::bytes(snap.ram.unevictable_bytes),
+            false,
+        ));
 
     let zram_card = card(theme)
         .flex_1()
         .child(section_title(theme, "ZRAM & PSI Pressure"))
-        .child(kv_row(theme, "PSI Some (10s / 60s)", format!("{:.2}% / {:.2}%", snap.ram.pressure.some_avg10, snap.ram.pressure.some_avg60), false))
-        .child(kv_row(theme, "PSI Full (10s / 60s)", format!("{:.2}% / {:.2}%", snap.ram.pressure.full_avg10, snap.ram.pressure.full_avg60), false))
+        .child(kv_row(
+            theme,
+            "PSI Some (10s / 60s)",
+            format!(
+                "{:.2}% / {:.2}%",
+                snap.ram.pressure.some_avg10, snap.ram.pressure.some_avg60
+            ),
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "PSI Full (10s / 60s)",
+            format!(
+                "{:.2}% / {:.2}%",
+                snap.ram.pressure.full_avg10, snap.ram.pressure.full_avg60
+            ),
+            false,
+        ))
         .child(if let Some(ref z) = snap.ram.zram {
             div()
                 .flex()
                 .flex_col()
                 .gap_1()
-                .child(kv_row(theme, "ZRAM Original", fmt::bytes(z.orig_data_bytes), false))
-                .child(kv_row(theme, "ZRAM Compressed", fmt::bytes(z.compr_data_bytes), false))
-                .child(kv_row(theme, "Compression Ratio", format!("{:.2}x", z.ratio), true))
+                .child(kv_row(
+                    theme,
+                    "ZRAM Original",
+                    fmt::bytes(z.orig_data_bytes),
+                    false,
+                ))
+                .child(kv_row(
+                    theme,
+                    "ZRAM Compressed",
+                    fmt::bytes(z.compr_data_bytes),
+                    false,
+                ))
+                .child(kv_row(
+                    theme,
+                    "Compression Ratio",
+                    format!("{:.2}x", z.ratio),
+                    true,
+                ))
         } else {
-            div().text_xs().text_color(gpui_rgb(theme.muted)).child("ZRAM inactive")
+            div()
+                .text_xs()
+                .text_color(gpui_rgb(theme.muted))
+                .child("ZRAM inactive")
         });
 
     let procs_card = card(theme)
         .w_full()
         .child(section_title(theme, "Top Memory Processes"))
         .children(snap.ram.top_processes.iter().map(|p| {
-            kv_row(theme, format!("{} (PID {})", p.name, p.pid), fmt::bytes(p.mem_bytes), true)
+            kv_row(
+                theme,
+                format!("{} (PID {})", p.name, p.pid),
+                fmt::bytes(p.mem_bytes),
+                true,
+            )
         }));
 
     div()
@@ -650,8 +910,24 @@ pub fn render_ram(snap: &TelemetrySnapshot, acc: &HistoryAccumulator, theme: &Om
         .gap_3()
         .w_full()
         .child(tiles)
-        .child(sparkline(theme, acc.ram.values(), None, Some(100.0), theme.green, theme.yellow, 90.0))
-        .child(div().flex().flex_row().gap_3().w_full().child(details_card).child(zram_card))
+        .child(sparkline(
+            theme,
+            acc.ram.values(),
+            None,
+            Some(100.0),
+            theme.green,
+            theme.yellow,
+            90.0,
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .w_full()
+                .child(details_card)
+                .child(zram_card),
+        )
         .child(procs_card)
         .into_any_element()
 }
@@ -667,17 +943,49 @@ pub fn render_disk(
         .flex_row()
         .gap_2()
         .w_full()
-        .child(stat_tile(theme, "Read", fmt::speed(snap.disk.read_bytes_per_sec), theme.magenta))
-        .child(stat_tile(theme, "Write", fmt::speed(snap.disk.write_bytes_per_sec), theme.accent))
-        .child(stat_tile(theme, "IOPS", format!("R {:.0} · W {:.0}", snap.disk.read_iops, snap.disk.write_iops), theme.cyan))
-        .child(stat_tile(theme, "NVMe Temp", fmt::temp(snap.disk.nvme_temp_c, fahrenheit), theme.yellow))
-        .child(stat_tile(theme, "NAND Flash Temp", fmt::temp(snap.disk.nand_temp_c, fahrenheit), theme.yellow));
+        .child(stat_tile(
+            theme,
+            "Read",
+            fmt::speed(snap.disk.read_bytes_per_sec),
+            theme.magenta,
+        ))
+        .child(stat_tile(
+            theme,
+            "Write",
+            fmt::speed(snap.disk.write_bytes_per_sec),
+            theme.accent,
+        ))
+        .child(stat_tile(
+            theme,
+            "IOPS",
+            format!(
+                "R {:.0} · W {:.0}",
+                snap.disk.read_iops, snap.disk.write_iops
+            ),
+            theme.cyan,
+        ))
+        .child(stat_tile(
+            theme,
+            "NVMe Temp",
+            fmt::temp(snap.disk.nvme_temp_c, fahrenheit),
+            theme.yellow,
+        ))
+        .child(stat_tile(
+            theme,
+            "NAND Flash Temp",
+            fmt::temp(snap.disk.nand_temp_c, fahrenheit),
+            theme.yellow,
+        ));
 
     let mounts_card = card(theme)
         .w_full()
         .child(section_title(theme, "Mounted Volumes"))
         .children(snap.disk.mounts.iter().map(|m| {
-            let color = if m.used_pct >= 90.0 { theme.red } else { theme.magenta };
+            let color = if m.used_pct >= 90.0 {
+                theme.red
+            } else {
+                theme.magenta
+            };
             div()
                 .flex()
                 .flex_col()
@@ -686,7 +994,12 @@ pub fn render_disk(
                 .child(kv_row(
                     theme,
                     format!("{} ({}) · {}", m.mount_point, m.fs_type, m.device),
-                    format!("{} / {} ({:.1}%)", fmt::bytes(m.used_bytes), fmt::bytes(m.total_bytes), m.used_pct),
+                    format!(
+                        "{} / {} ({:.1}%)",
+                        fmt::bytes(m.used_bytes),
+                        fmt::bytes(m.total_bytes),
+                        m.used_pct
+                    ),
                     false,
                 ))
                 .child(metric_bar(theme, m.used_pct, color, 6.0))
@@ -696,16 +1009,34 @@ pub fn render_disk(
         .flex_1()
         .child(section_title(theme, "Physical Storage Devices"))
         .children(snap.disk.devices.iter().map(|d| {
-            kv_row(theme, format!("{} — {}", d.name, d.model), fmt::bytes(d.size_bytes), false)
+            kv_row(
+                theme,
+                format!("{} — {}", d.name, d.model),
+                fmt::bytes(d.size_bytes),
+                false,
+            )
         }))
-        .child(kv_row(theme, "Total Read Since Boot", fmt::bytes(snap.disk.total_read_bytes), false))
-        .child(kv_row(theme, "Total Written Since Boot", fmt::bytes(snap.disk.total_written_bytes), false));
+        .child(kv_row(
+            theme,
+            "Total Read Since Boot",
+            fmt::bytes(snap.disk.total_read_bytes),
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "Total Written Since Boot",
+            fmt::bytes(snap.disk.total_written_bytes),
+            false,
+        ));
 
     let io_card = card(theme)
         .flex_1()
         .child(section_title(theme, "Active Disk I/O Processes"))
         .child(if snap.disk.top_io_processes.is_empty() {
-            div().text_xs().text_color(gpui_rgb(theme.muted)).child("No active disk I/O bursts")
+            div()
+                .text_xs()
+                .text_color(gpui_rgb(theme.muted))
+                .child("No active disk I/O bursts")
         } else {
             div()
                 .flex()
@@ -715,7 +1046,11 @@ pub fn render_disk(
                     kv_row(
                         theme,
                         format!("{} ({})", p.name, p.pid),
-                        format!("R {} · W {}", fmt::speed(p.read_bytes_per_sec), fmt::speed(p.write_bytes_per_sec)),
+                        format!(
+                            "R {} · W {}",
+                            fmt::speed(p.read_bytes_per_sec),
+                            fmt::speed(p.write_bytes_per_sec)
+                        ),
                         true,
                     )
                 }))
@@ -737,37 +1072,114 @@ pub fn render_disk(
             90.0,
         ))
         .child(mounts_card)
-        .child(div().flex().flex_row().gap_3().w_full().child(hw_card).child(io_card))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .w_full()
+                .child(hw_card)
+                .child(io_card),
+        )
         .into_any_element()
 }
 
-pub fn render_network(snap: &TelemetrySnapshot, acc: &HistoryAccumulator, theme: &OmarchyTheme) -> AnyElement {
+pub fn render_network(
+    snap: &TelemetrySnapshot,
+    acc: &HistoryAccumulator,
+    theme: &OmarchyTheme,
+) -> AnyElement {
     let tiles = div()
         .flex()
         .flex_row()
         .gap_2()
         .w_full()
-        .child(stat_tile(theme, "Download", fmt::speed(snap.network.rx_bytes_per_sec), theme.cyan))
-        .child(stat_tile(theme, "Upload", fmt::speed(snap.network.tx_bytes_per_sec), theme.magenta))
-        .child(stat_tile(theme, "Session RX", fmt::bytes(snap.network.rx_total_bytes), theme.foreground))
-        .child(stat_tile(theme, "Session TX", fmt::bytes(snap.network.tx_total_bytes), theme.foreground))
-        .child(stat_tile(theme, "Sockets", format!("TCP {} · UDP {}", snap.network.tcp_connections, snap.network.udp_sockets), theme.accent));
+        .child(stat_tile(
+            theme,
+            "Download",
+            fmt::speed(snap.network.rx_bytes_per_sec),
+            theme.cyan,
+        ))
+        .child(stat_tile(
+            theme,
+            "Upload",
+            fmt::speed(snap.network.tx_bytes_per_sec),
+            theme.magenta,
+        ))
+        .child(stat_tile(
+            theme,
+            "Session RX",
+            fmt::bytes(snap.network.rx_total_bytes),
+            theme.foreground,
+        ))
+        .child(stat_tile(
+            theme,
+            "Session TX",
+            fmt::bytes(snap.network.tx_total_bytes),
+            theme.foreground,
+        ))
+        .child(stat_tile(
+            theme,
+            "Sockets",
+            format!(
+                "TCP {} · UDP {}",
+                snap.network.tcp_connections, snap.network.udp_sockets
+            ),
+            theme.accent,
+        ));
 
     let link_card = card(theme)
         .flex_1()
         .child(section_title(theme, "Active Interface & Wi-Fi PHY"))
-        .child(kv_row(theme, "Interface", format!("{} ({})", snap.network.interface, snap.network.kind), true))
-        .child(kv_row(theme, "IPv4 / Gateway", format!("{} / {}", snap.network.ipv4, snap.network.gateway), false))
-        .child(kv_row(theme, "IPv6", if snap.network.ipv6.is_empty() { "—" } else { &snap.network.ipv6 }, false))
-        .child(kv_row(theme, "SSID", if snap.network.wifi_ssid.is_empty() { "—" } else { &snap.network.wifi_ssid }, false))
+        .child(kv_row(
+            theme,
+            "Interface",
+            format!("{} ({})", snap.network.interface, snap.network.kind),
+            true,
+        ))
+        .child(kv_row(
+            theme,
+            "IPv4 / Gateway",
+            format!("{} / {}", snap.network.ipv4, snap.network.gateway),
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "IPv6",
+            if snap.network.ipv6.is_empty() {
+                "—"
+            } else {
+                &snap.network.ipv6
+            },
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "SSID",
+            if snap.network.wifi_ssid.is_empty() {
+                "—"
+            } else {
+                &snap.network.wifi_ssid
+            },
+            false,
+        ))
         .child(kv_row(
             theme,
             "Signal / Channel",
             format!(
                 "{} dBm ({}%) · {} MHz",
-                snap.network.wifi_signal_dbm.map(|v| v.to_string()).unwrap_or_else(|| "—".into()),
-                snap.network.wifi_link_quality.map(|v| v.to_string()).unwrap_or_else(|| "—".into()),
-                snap.network.wifi_freq_mhz.map(|v| format!("{v:.0}")).unwrap_or_else(|| "—".into())
+                snap.network
+                    .wifi_signal_dbm
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "—".into()),
+                snap.network
+                    .wifi_link_quality
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "—".into()),
+                snap.network
+                    .wifi_freq_mhz
+                    .map(|v| format!("{v:.0}"))
+                    .unwrap_or_else(|| "—".into())
             ),
             false,
         ))
@@ -788,8 +1200,18 @@ pub fn render_network(snap: &TelemetrySnapshot, acc: &HistoryAccumulator, theme:
         .children(snap.network.interfaces.iter().map(|i| {
             kv_row(
                 theme,
-                format!("{} ({}) · {}", i.name, i.kind, if i.up { "UP" } else { "DOWN" }),
-                format!("{} · ↓{} ↑{}", i.ipv4, fmt::speed(i.rx_bytes_per_sec), fmt::speed(i.tx_bytes_per_sec)),
+                format!(
+                    "{} ({}) · {}",
+                    i.name,
+                    i.kind,
+                    if i.up { "UP" } else { "DOWN" }
+                ),
+                format!(
+                    "{} · ↓{} ↑{}",
+                    i.ipv4,
+                    fmt::speed(i.rx_bytes_per_sec),
+                    fmt::speed(i.tx_bytes_per_sec)
+                ),
                 i.up,
             )
         }));
@@ -809,7 +1231,15 @@ pub fn render_network(snap: &TelemetrySnapshot, acc: &HistoryAccumulator, theme:
             theme.magenta,
             90.0,
         ))
-        .child(div().flex().flex_row().gap_3().w_full().child(link_card).child(ifaces_card))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .w_full()
+                .child(link_card)
+                .child(ifaces_card),
+        )
         .into_any_element()
 }
 
@@ -820,17 +1250,41 @@ pub fn render_battery(
     fahrenheit: bool,
 ) -> AnyElement {
     let b = &snap.battery;
-    let bat_color = if b.capacity_pct <= 15.0 && !b.ac_online { theme.red } else { theme.green };
+    let bat_color = if b.capacity_pct <= 15.0 && !b.ac_online {
+        theme.red
+    } else {
+        theme.green
+    };
 
     let tiles = div()
         .flex()
         .flex_row()
         .gap_2()
         .w_full()
-        .child(stat_tile(theme, "Charge", format!("{:.0}% ({})", b.capacity_pct, b.status), bat_color))
-        .child(stat_tile(theme, "Health", format!("{:.1}% · {}", b.health_pct, b.health_status), theme.accent))
-        .child(stat_tile(theme, "Cycles", format!("{}", b.cycle_count), theme.cyan))
-        .child(stat_tile(theme, "Power", format!("{:.2} W", b.power_w), theme.yellow))
+        .child(stat_tile(
+            theme,
+            "Charge",
+            format!("{:.0}% ({})", b.capacity_pct, b.status),
+            bat_color,
+        ))
+        .child(stat_tile(
+            theme,
+            "Health",
+            format!("{:.1}% · {}", b.health_pct, b.health_status),
+            theme.accent,
+        ))
+        .child(stat_tile(
+            theme,
+            "Cycles",
+            format!("{}", b.cycle_count),
+            theme.cyan,
+        ))
+        .child(stat_tile(
+            theme,
+            "Power",
+            format!("{:.2} W", b.power_w),
+            theme.yellow,
+        ))
         .child(stat_tile(
             theme,
             "Remaining",
@@ -846,8 +1300,24 @@ pub fn render_battery(
         .flex_1()
         .child(section_title(theme, "Battery & Coulomb Accumulator"))
         .child(metric_bar(theme, b.capacity_pct, bat_color, 10.0))
-        .child(kv_row(theme, "Energy", format!("{:.2} / {:.2} Wh (design {:.2} Wh)", b.energy_now_wh, b.energy_full_wh, b.energy_design_wh), false))
-        .child(kv_row(theme, "Capacity (mAh)", format!("{:.0} / {:.0} mAh (design {:.0} mAh)", b.charge_now_mah, b.charge_full_mah, b.charge_design_mah), false))
+        .child(kv_row(
+            theme,
+            "Energy",
+            format!(
+                "{:.2} / {:.2} Wh (design {:.2} Wh)",
+                b.energy_now_wh, b.energy_full_wh, b.energy_design_wh
+            ),
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "Capacity (mAh)",
+            format!(
+                "{:.0} / {:.0} mAh (design {:.0} mAh)",
+                b.charge_now_mah, b.charge_full_mah, b.charge_design_mah
+            ),
+            false,
+        ))
         .child(kv_row(
             theme,
             "SMC Coulomb Counter",
@@ -856,8 +1326,18 @@ pub fn render_battery(
                 .unwrap_or_else(|| "—".to_string()),
             true,
         ))
-        .child(kv_row(theme, "Voltage / Current", format!("{:.2} V · {:.2} A", b.voltage_v, b.current_a), false))
-        .child(kv_row(theme, "Battery Temp", fmt::temp(b.temp_c, fahrenheit), false));
+        .child(kv_row(
+            theme,
+            "Voltage / Current",
+            format!("{:.2} V · {:.2} A", b.voltage_v, b.current_a),
+            false,
+        ))
+        .child(kv_row(
+            theme,
+            "Battery Temp",
+            fmt::temp(b.temp_c, fahrenheit),
+            false,
+        ));
 
     let smc_card = card(theme)
         .flex_1()
@@ -866,13 +1346,21 @@ pub fn render_battery(
             theme,
             "AC Adapter",
             if b.ac_online {
-                format!("Online · {:.2} W (limit {:.0} W)", b.ac_power_w, b.ac_limit_w)
+                format!(
+                    "Online · {:.2} W (limit {:.0} W)",
+                    b.ac_power_w, b.ac_limit_w
+                )
             } else {
                 "Unplugged".to_string()
             },
             b.ac_online,
         ))
-        .child(kv_row(theme, "Charge Behaviour", &b.charge_behaviour, false))
+        .child(kv_row(
+            theme,
+            "Charge Behaviour",
+            &b.charge_behaviour,
+            false,
+        ))
         .child(kv_row(
             theme,
             "Charge Threshold",
@@ -911,7 +1399,15 @@ pub fn render_battery(
             theme.blue,
             84.0,
         ))
-        .child(div().flex().flex_row().gap_3().w_full().child(accum_card).child(smc_card))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .w_full()
+                .child(accum_card)
+                .child(smc_card),
+        )
         .into_any_element()
 }
 
@@ -927,7 +1423,10 @@ pub fn render_sensors(
         .w_full()
         .child(section_title(theme, "Apple SMC Fans"))
         .child(if s.fans.is_empty() {
-            div().text_xs().text_color(gpui_rgb(theme.muted)).child("No fans detected (fanless MacBook Air)")
+            div()
+                .text_xs()
+                .text_color(gpui_rgb(theme.muted))
+                .child("No fans detected (fanless MacBook Air)")
         } else {
             div()
                 .flex()
@@ -940,7 +1439,13 @@ pub fn render_sensors(
                         .gap_1()
                         .child(kv_row(
                             theme,
-                            format!("{} (min {} / target {} / max {})", f.name, f.min_rpm, f.target_rpm.unwrap_or(0), f.max_rpm),
+                            format!(
+                                "{} (min {} / target {} / max {})",
+                                f.name,
+                                f.min_rpm,
+                                f.target_rpm.unwrap_or(0),
+                                f.max_rpm
+                            ),
                             format!("{} RPM ({:.0}%)", f.rpm, f.pct),
                             true,
                         ))
@@ -964,14 +1469,23 @@ pub fn render_sensors(
         .flex_1()
         .child(section_title(theme, "Power Rails, Voltages & Currents"))
         .children(s.powers.iter().map(|p| {
-            kv_row(theme, format!("{} [{}]", p.name, p.source), format!("{:.2} {}", p.value, p.unit), true)
+            kv_row(
+                theme,
+                format!("{} [{}]", p.name, p.source),
+                format!("{:.2} {}", p.value, p.unit),
+                true,
+            )
         }))
-        .children(s.voltages.iter().map(|v| {
-            kv_row(theme, &v.name, format!("{:.2} {}", v.value, v.unit), false)
-        }))
-        .children(s.currents.iter().map(|c| {
-            kv_row(theme, &c.name, format!("{:.2} {}", c.value, c.unit), false)
-        }));
+        .children(
+            s.voltages
+                .iter()
+                .map(|v| kv_row(theme, &v.name, format!("{:.2} {}", v.value, v.unit), false)),
+        )
+        .children(
+            s.currents
+                .iter()
+                .map(|c| kv_row(theme, &c.name, format!("{:.2} {}", c.value, c.unit), false)),
+        );
 
     div()
         .flex()
@@ -988,14 +1502,25 @@ pub fn render_sensors(
             84.0,
         ))
         .child(fans_card)
-        .child(div().flex().flex_row().gap_3().w_full().child(temps_card).child(rails_card))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .w_full()
+                .child(temps_card)
+                .child(rails_card),
+        )
         .into_any_element()
 }
 
 pub fn render_bluetooth(snap: &TelemetrySnapshot, theme: &OmarchyTheme) -> AnyElement {
     card(theme)
         .w_full()
-        .child(section_title(theme, "Connected Bluetooth & HID Peripherals"))
+        .child(section_title(
+            theme,
+            "Connected Bluetooth & HID Peripherals",
+        ))
         .child(if snap.bluetooth.devices.is_empty() {
             div()
                 .py_4()
@@ -1024,47 +1549,50 @@ pub fn render_bluetooth(snap: &TelemetrySnapshot, theme: &OmarchyTheme) -> AnyEl
                                 .unwrap_or_else(|| "Connected".to_string()),
                             true,
                         ))
-                        .when(d.battery_pct.is_some(), |el| el.child(metric_bar(theme, cap, theme.green, 6.0)))
+                        .when(d.battery_pct.is_some(), |el| {
+                            el.child(metric_bar(theme, cap, theme.green, 6.0))
+                        })
                 }))
         })
         .into_any_element()
 }
 
 pub fn render_clock(snap: &TelemetrySnapshot, theme: &OmarchyTheme) -> AnyElement {
-    let local_card = card(theme)
-        .w_full()
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_end()
-                .justify_between()
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(
-                            div()
-                                .text_2xl()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(gpui_rgb(theme.accent))
-                                .child(snap.clock.local_time.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_sm()
-                                .text_color(gpui_rgb(theme.foreground))
-                                .child(format!("{} · ISO Week {}", snap.clock.local_date, snap.clock.iso_week)),
-                        ),
-                )
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(gpui_rgb(theme.muted))
-                        .child(snap.clock.local_zone.clone()),
-                ),
-        );
+    let local_card = card(theme).w_full().child(
+        div()
+            .flex()
+            .flex_row()
+            .items_end()
+            .justify_between()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_2xl()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(gpui_rgb(theme.accent))
+                            .child(snap.clock.local_time.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(gpui_rgb(theme.foreground))
+                            .child(format!(
+                                "{} · ISO Week {}",
+                                snap.clock.local_date, snap.clock.iso_week
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(gpui_rgb(theme.muted))
+                    .child(snap.clock.local_zone.clone()),
+            ),
+    );
 
     let zones_card = card(theme)
         .w_full()
@@ -1122,7 +1650,12 @@ pub fn render_clock(snap: &TelemetrySnapshot, theme: &OmarchyTheme) -> AnyElemen
         .into_any_element()
 }
 
-fn card_header(theme: &OmarchyTheme, title: &str, value: String, value_color: stats_core::theme::RgbColor) -> gpui::Div {
+fn card_header(
+    theme: &OmarchyTheme,
+    title: &str,
+    value: String,
+    value_color: stats_core::theme::RgbColor,
+) -> gpui::Div {
     div()
         .flex()
         .flex_row()

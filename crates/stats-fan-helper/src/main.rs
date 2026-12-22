@@ -38,16 +38,13 @@ where
         return Ok(Request::AutoAll);
     }
     if !rest.len().is_multiple_of(2) || rest.len() > (MAX_FAN_INDEX as usize) * 2 {
-        return Err(
-            "expected 'auto' or 1..=8 <fan_index> <rpm> pairs".to_string(),
-        );
+        return Err("expected 'auto' or 1..=8 <fan_index> <rpm> pairs".to_string());
     }
 
     let mut seen = HashSet::new();
     let mut writes = Vec::with_capacity(rest.len() / 2);
     let (pairs, _) = rest.as_chunks::<2>();
     for [fan_arg, rpm_arg] in pairs {
-
         if fan_arg.is_empty() || !fan_arg.bytes().all(|b| b.is_ascii_digit()) {
             return Err("fan index must be an unsigned integer between 1 and 8".to_string());
         }
@@ -92,13 +89,13 @@ fn validate_rpm_bounds(rpm: u32, min_rpm: u32, max_rpm: u32) -> Result<(), Strin
 }
 
 fn read_u32_no_symlink(path: &Path) -> Result<u32, String> {
-    let meta = fs::symlink_metadata(path)
-        .map_err(|e| format!("cannot stat {}: {e}", path.display()))?;
+    let meta =
+        fs::symlink_metadata(path).map_err(|e| format!("cannot stat {}: {e}", path.display()))?;
     if !meta.file_type().is_file() {
         return Err(format!("{} is not a regular sysfs file", path.display()));
     }
-    let raw = fs::read_to_string(path)
-        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let raw =
+        fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     raw.trim()
         .parse::<u32>()
         .map_err(|e| format!("invalid numeric value in {}: {e}", path.display()))
@@ -150,8 +147,8 @@ fn find_macsmc_hwmon_dir(
 }
 
 fn discover_fan_indices(hwmon_dir: &Path) -> Result<Vec<u8>, String> {
-    let entries = fs::read_dir(hwmon_dir)
-        .map_err(|e| format!("cannot read {}: {e}", hwmon_dir.display()))?;
+    let entries =
+        fs::read_dir(hwmon_dir).map_err(|e| format!("cannot read {}: {e}", hwmon_dir.display()))?;
     let mut indices = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -244,8 +241,10 @@ fn apply_in_hwmon(hwmon_dir: &Path, req: Request) -> Result<(), String> {
                         meta.mode() & 0o777
                     ));
                 }
-                let min_rpm = read_u32_no_symlink(&hwmon_dir.join(format!("fan{}_min", w.fan_index)))?;
-                let max_rpm = read_u32_no_symlink(&hwmon_dir.join(format!("fan{}_max", w.fan_index)))?;
+                let min_rpm =
+                    read_u32_no_symlink(&hwmon_dir.join(format!("fan{}_min", w.fan_index)))?;
+                let max_rpm =
+                    read_u32_no_symlink(&hwmon_dir.join(format!("fan{}_max", w.fan_index)))?;
                 validate_rpm_bounds(w.rpm, min_rpm, max_rpm)?;
                 let prior_rpm = read_u32_no_symlink(&target_path).unwrap_or(0);
                 prepared.push(PreparedFan {
@@ -290,10 +289,9 @@ where
         let fan = &prepared[idx];
         let restore_target = fan.prior_rpm;
         match writer(&fan.target_path, restore_target) {
-            Ok(()) => rollback_notes.push((
-                idx,
-                format!("rolled back to {}", fmt_state(restore_target)),
-            )),
+            Ok(()) => {
+                rollback_notes.push((idx, format!("rolled back to {}", fmt_state(restore_target))))
+            }
             Err(rb_err) => {
                 // If restoring a prior manual target failed, attempt safe fallback to SMC auto (0).
                 if restore_target != 0 && writer(&fan.target_path, 0).is_ok() {
@@ -341,8 +339,10 @@ where
 
 fn run() -> Result<(), String> {
     let req = parse_args(env::args())?;
-    let hwmon_dir =
-        find_macsmc_hwmon_dir(Path::new("/sys/class/hwmon"), Some(Path::new("/sys/devices")))?;
+    let hwmon_dir = find_macsmc_hwmon_dir(
+        Path::new("/sys/class/hwmon"),
+        Some(Path::new("/sys/devices")),
+    )?;
     apply_in_hwmon(&hwmon_dir, req)
 }
 
@@ -367,16 +367,28 @@ mod tests {
 
     #[test]
     fn parses_auto_and_strict_numeric_pairs() {
-        assert_eq!(parse_args(mk_args(&["helper", "auto"])).unwrap(), Request::AutoAll);
+        assert_eq!(
+            parse_args(mk_args(&["helper", "auto"])).unwrap(),
+            Request::AutoAll
+        );
         assert_eq!(
             parse_args(mk_args(&["helper", "1", "0"])).unwrap(),
-            Request::Set(vec![FanWrite { fan_index: 1, rpm: 0 }])
+            Request::Set(vec![FanWrite {
+                fan_index: 1,
+                rpm: 0
+            }])
         );
         assert_eq!(
             parse_args(mk_args(&["helper", "1", "4500", "2", "4200"])).unwrap(),
             Request::Set(vec![
-                FanWrite { fan_index: 1, rpm: 4500 },
-                FanWrite { fan_index: 2, rpm: 4200 },
+                FanWrite {
+                    fan_index: 1,
+                    rpm: 4500
+                },
+                FanWrite {
+                    fan_index: 2,
+                    rpm: 4200
+                },
             ])
         );
         assert!(parse_args(mk_args(&["helper"])).is_err());
@@ -420,37 +432,71 @@ mod tests {
         apply_in_hwmon(
             &found,
             Request::Set(vec![
-                FanWrite { fan_index: 1, rpm: 4500 },
-                FanWrite { fan_index: 2, rpm: 4200 },
+                FanWrite {
+                    fan_index: 1,
+                    rpm: 4500,
+                },
+                FanWrite {
+                    fan_index: 2,
+                    rpm: 4200,
+                },
             ]),
         )
         .unwrap();
-        assert_eq!(fs::read_to_string(hwmon.join("fan1_target")).unwrap(), "4500\n");
-        assert_eq!(fs::read_to_string(hwmon.join("fan2_target")).unwrap(), "4200\n");
+        assert_eq!(
+            fs::read_to_string(hwmon.join("fan1_target")).unwrap(),
+            "4500\n"
+        );
+        assert_eq!(
+            fs::read_to_string(hwmon.join("fan2_target")).unwrap(),
+            "4200\n"
+        );
 
         // AutoAll restores both fans to 0
         apply_in_hwmon(&found, Request::AutoAll).unwrap();
-        assert_eq!(fs::read_to_string(hwmon.join("fan1_target")).unwrap(), "0\n");
-        assert_eq!(fs::read_to_string(hwmon.join("fan2_target")).unwrap(), "0\n");
+        assert_eq!(
+            fs::read_to_string(hwmon.join("fan1_target")).unwrap(),
+            "0\n"
+        );
+        assert_eq!(
+            fs::read_to_string(hwmon.join("fan2_target")).unwrap(),
+            "0\n"
+        );
 
         // Pre-validation rejects before touching fan1 if fan2 is out of range
-        assert!(apply_in_hwmon(
-            &found,
-            Request::Set(vec![
-                FanWrite { fan_index: 1, rpm: 4500 },
-                FanWrite { fan_index: 2, rpm: 9000 },
-            ]),
-        )
-        .is_err());
-        assert_eq!(fs::read_to_string(hwmon.join("fan1_target")).unwrap(), "0\n");
+        assert!(
+            apply_in_hwmon(
+                &found,
+                Request::Set(vec![
+                    FanWrite {
+                        fan_index: 1,
+                        rpm: 4500
+                    },
+                    FanWrite {
+                        fan_index: 2,
+                        rpm: 9000
+                    },
+                ]),
+            )
+            .is_err()
+        );
+        assert_eq!(
+            fs::read_to_string(hwmon.join("fan1_target")).unwrap(),
+            "0\n"
+        );
 
         // Reject read-only fan_target (simulating stock DTB)
         fs::set_permissions(hwmon.join("fan1_target"), fs::Permissions::from_mode(0o444)).unwrap();
-        assert!(apply_in_hwmon(
-            &found,
-            Request::Set(vec![FanWrite { fan_index: 1, rpm: 3000 }]),
-        )
-        .is_err());
+        assert!(
+            apply_in_hwmon(
+                &found,
+                Request::Set(vec![FanWrite {
+                    fan_index: 1,
+                    rpm: 3000
+                }]),
+            )
+            .is_err()
+        );
         fs::set_permissions(hwmon.join("fan1_target"), fs::Permissions::from_mode(0o644)).unwrap();
 
         let _ = fs::remove_dir_all(&base);

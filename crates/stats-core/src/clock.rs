@@ -27,11 +27,7 @@ impl ClockCollector {
         let local_date_obj = now.date();
         let local_time = now.strftime("%H:%M:%S").to_string();
         let local_date = now.strftime("%a, %d %b %Y").to_string();
-        let local_zone = now
-            .time_zone()
-            .iana_name()
-            .unwrap_or("Local")
-            .to_string();
+        let local_zone = now.time_zone().iana_name().unwrap_or("Local").to_string();
         let iso_week = local_date_obj.iso_week_date().week();
 
         let mut zones = Vec::with_capacity(self.cities.len());
@@ -84,11 +80,26 @@ impl Default for ClockCollector {
 
 fn default_cities() -> Vec<CitySpec> {
     vec![
-        CitySpec { name: "UTC".into(), zone: "UTC".into() },
-        CitySpec { name: "Los Angeles".into(), zone: "America/Los_Angeles".into() },
-        CitySpec { name: "New York".into(), zone: "America/New_York".into() },
-        CitySpec { name: "London".into(), zone: "Europe/London".into() },
-        CitySpec { name: "Tokyo".into(), zone: "Asia/Tokyo".into() },
+        CitySpec {
+            name: "UTC".into(),
+            zone: "UTC".into(),
+        },
+        CitySpec {
+            name: "Los Angeles".into(),
+            zone: "America/Los_Angeles".into(),
+        },
+        CitySpec {
+            name: "New York".into(),
+            zone: "America/New_York".into(),
+        },
+        CitySpec {
+            name: "London".into(),
+            zone: "Europe/London".into(),
+        },
+        CitySpec {
+            name: "Tokyo".into(),
+            zone: "Asia/Tokyo".into(),
+        },
     ]
 }
 
@@ -101,7 +112,9 @@ fn load_omarchy_cities() -> Option<Vec<CitySpec>> {
     let layout = val.get("bar")?.get("layout")?.as_object()?;
 
     for section in layout.values() {
-        let Some(items) = section.as_array() else { continue };
+        let Some(items) = section.as_array() else {
+            continue;
+        };
         for item in items {
             if item.get("id").and_then(|v| v.as_str()) == Some("omarchy.elsewhen")
                 && let Some(cities) = item.get("cities").and_then(|v| v.as_array())

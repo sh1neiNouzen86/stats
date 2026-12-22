@@ -50,7 +50,9 @@ pub fn sample_sensors(gpu: &GpuStats) -> SensorsBundle {
                 continue;
             }
 
-            let Ok(files) = fs::read_dir(&dir) else { continue };
+            let Ok(files) = fs::read_dir(&dir) else {
+                continue;
+            };
             let mut input_names: Vec<String> = files
                 .flatten()
                 .filter_map(|e| {
@@ -62,7 +64,9 @@ pub fn sample_sensors(gpu: &GpuStats) -> SensorsBundle {
 
             for fname in input_names {
                 let prefix = fname.trim_end_matches("_input");
-                let Some(raw) = read_i64(&dir, &fname) else { continue };
+                let Some(raw) = read_i64(&dir, &fname) else {
+                    continue;
+                };
                 let label = read_trimmed(&format!("{}/{}_label", dir.display(), prefix));
 
                 if prefix.starts_with("temp") {
@@ -130,14 +134,12 @@ pub fn sample_sensors(gpu: &GpuStats) -> SensorsBundle {
                     });
                 } else if prefix.starts_with("fan") {
                     let rpm = raw.max(0) as u32;
-                    let min_rpm = read_i64(&dir, &format!("{prefix}_min"))
-                        .unwrap_or(0)
-                        .max(0) as u32;
-                    let max_rpm = read_i64(&dir, &format!("{prefix}_max"))
-                        .unwrap_or(0)
-                        .max(0) as u32;
-                    let target_rpm = read_i64(&dir, &format!("{prefix}_target"))
-                        .map(|v| v.max(0) as u32);
+                    let min_rpm =
+                        read_i64(&dir, &format!("{prefix}_min")).unwrap_or(0).max(0) as u32;
+                    let max_rpm =
+                        read_i64(&dir, &format!("{prefix}_max")).unwrap_or(0).max(0) as u32;
+                    let target_rpm =
+                        read_i64(&dir, &format!("{prefix}_target")).map(|v| v.max(0) as u32);
                     let pct = if max_rpm > 0 {
                         round1((rpm as f64 / max_rpm as f64 * 100.0).clamp(0.0, 100.0))
                     } else {
@@ -160,7 +162,11 @@ pub fn sample_sensors(gpu: &GpuStats) -> SensorsBundle {
 
     let (hottest_temp_c, hottest_temp_name) = temperatures
         .iter()
-        .max_by(|a, b| a.value.partial_cmp(&b.value).unwrap_or(std::cmp::Ordering::Equal))
+        .max_by(|a, b| {
+            a.value
+                .partial_cmp(&b.value)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
         .map(|s| (Some(s.value), s.name.clone()))
         .unwrap_or((None, String::new()));
 

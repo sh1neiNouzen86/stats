@@ -151,7 +151,12 @@ pub fn run_live_verification(samples: usize, interval_ms: u64) -> VerificationRe
         .cpu
         .clusters
         .iter()
-        .map(|c| format!("{}({}c @{:.0}MHz {:.1}%)", c.name, c.core_count, c.freq_mhz, c.usage_pct))
+        .map(|c| {
+            format!(
+                "{}({}c @{:.0}MHz {:.1}%)",
+                c.name, c.core_count, c.freq_mhz, c.usage_pct
+            )
+        })
         .collect();
     checks.push(CheckItem {
         module: "CPU",
@@ -170,11 +175,7 @@ pub fn run_live_verification(samples: usize, interval_ms: u64) -> VerificationRe
     });
 
     // 3. Apple AGX GPU
-    let gpu_status = if last.gpu.available {
-        "PASS"
-    } else {
-        "WARN"
-    };
+    let gpu_status = if last.gpu.available { "PASS" } else { "WARN" };
     let gpu_job_delta = last.gpu.total_jobs.saturating_sub(initial_gpu_jobs);
     checks.push(CheckItem {
         module: "GPU (AGX)",
@@ -199,7 +200,11 @@ pub fn run_live_verification(samples: usize, interval_ms: u64) -> VerificationRe
     // 4. RAM + ZRAM + PSI
     checks.push(CheckItem {
         module: "RAM/ZRAM/PSI",
-        status: if last.ram.total_bytes > 0 { "PASS" } else { "FAIL" },
+        status: if last.ram.total_bytes > 0 {
+            "PASS"
+        } else {
+            "FAIL"
+        },
         detail: format!(
             "{:.1}% ({:.1}/{:.1} GiB) | PSI={} ({:.2}%) | ZRAM={}",
             last.ram.used_pct,
@@ -218,7 +223,11 @@ pub fn run_live_verification(samples: usize, interval_ms: u64) -> VerificationRe
     // 5. Disk
     checks.push(CheckItem {
         module: "Disk (NVMe)",
-        status: if !last.disk.mounts.is_empty() { "PASS" } else { "FAIL" },
+        status: if !last.disk.mounts.is_empty() {
+            "PASS"
+        } else {
+            "FAIL"
+        },
         detail: format!(
             "{} mounts | {} dev(s) | NVMe={:?}°C NAND={:?}°C | R {:.0} B/s W {:.0} B/s",
             last.disk.mounts.len(),
@@ -233,7 +242,11 @@ pub fn run_live_verification(samples: usize, interval_ms: u64) -> VerificationRe
     // 6. Network
     checks.push(CheckItem {
         module: "Network",
-        status: if !last.network.interface.is_empty() { "PASS" } else { "WARN" },
+        status: if !last.network.interface.is_empty() {
+            "PASS"
+        } else {
+            "WARN"
+        },
         detail: format!(
             "{} ({}) ip={} gw={} ssid='{}' tcp={} udp={}",
             last.network.interface,
@@ -274,7 +287,11 @@ pub fn run_live_verification(samples: usize, interval_ms: u64) -> VerificationRe
     // 8. Sensors & Fans (macsmc_hwmon)
     checks.push(CheckItem {
         module: "SMC Sensors",
-        status: if !last.sensors.temperatures.is_empty() { "PASS" } else { "WARN" },
+        status: if !last.sensors.temperatures.is_empty() {
+            "PASS"
+        } else {
+            "WARN"
+        },
         detail: format!(
             "{} temps (max {:.1}°C {}) | {} power rails (total {:?}W) | {} fans (max {:?} RPM)",
             last.sensors.temperatures.len(),
@@ -297,7 +314,11 @@ pub fn run_live_verification(samples: usize, interval_ms: u64) -> VerificationRe
     // 10. Multi-Timezone Clock
     checks.push(CheckItem {
         module: "World Clock",
-        status: if !last.clock.zones.is_empty() { "PASS" } else { "FAIL" },
+        status: if !last.clock.zones.is_empty() {
+            "PASS"
+        } else {
+            "FAIL"
+        },
         detail: format!(
             "{} {} ({}) W{} | {} world zones",
             last.clock.local_time,
