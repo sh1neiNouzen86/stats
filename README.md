@@ -30,12 +30,13 @@ A native system monitor built specifically for **Apple Silicon MacBooks** runnin
 2. **GPU (Apple AGX Native)** — Live utilization % from `agx_stats` `busy_ns` deltas, requested frequency MHz, P-state, live GPU power (W), GPU die temperature (`temperature_raw / (temperature_scale * 64)`), jobs/s, unified VRAM usage (`gpu_memory`), and per-process GPU clients via `/proc/*/fdinfo/*` (`drm-driver: aurora`/`asahi`).
 3. **Unified Memory, ZRAM & PSI** — Used / Available / Cached / Buffers / Active / Inactive / Unevictable, Swap, ZRAM original vs. compressed ratio (`/sys/block/zram0/mm_stat`), Linux PSI memory pressure (`/proc/pressure/memory`), top memory processes.
 4. **Apple NVMe Disk** — Live Read/Write MB/s & IOPS (`/proc/diskstats`), NVMe Composite & Apple SMC NAND Flash temperatures, physical block device models, mounted volume usage, and top Disk I/O processes (`/proc/<pid>/io`).
-5. **Network & Wi-Fi PHY** — Active interface auto-detection, live RX/TX speeds & session totals, zero-fork local IPv4/IPv6 (`getifaddrs`), default gateway, TCP/UDP socket counts, Wi-Fi SSID, signal dBm, link quality %, frequency MHz, and RX/TX PHY bitrates.
+5. **Network & Wi-Fi PHY** — Active interface auto-detection, live RX/TX speeds & session totals, zero-fork local IPv4/IPv6 (`getifaddrs`), default gateway, TCP/UDP socket counts, Wi-Fi SSID, signal dBm, link quality %, frequency MHz, RX/TX PHY bitrates, and optional background connectivity check (defaulting to **HTTP** via `https://captive.apple.com` with ICMP `1.1.1.1` fallback, matching upstream `exelban/stats` #3791).
 6. **Battery & SMC Accumulator** — Live charge %, status, wear health % (`charge_full / charge_full_design`), cycle count, voltage/current/wattage, energy (Wh) & charge (mAh), hardware SMC coulomb counter (`charge_counter`), time remaining, AC adapter live wattage & negotiated power limit, SMC charge control (`80%` / `100%` via `omarchy-battery-charge-limit`), and per-port USB-C PD (`tps6598x`) state.
-7. **Apple SMC Sensors & Fans** — Dynamic `macsmc_hwmon` + `nvme` + AGX discovery: all Temperatures, Power Rails (Total System, AC Input, 3.8V Rail, Heatpipe, GPU), Voltages, Currents, and Fans (RPM / min / target / max + manual fan presets `Auto` / `25%` / `50%` / `80%` / `Max` when unlocked by the DeviceTree).
+7. **Apple SMC Sensors & Fans** — Dynamic `macsmc_hwmon` + `nvme` + AGX discovery: all Temperatures, Power Rails (Total System, AC Input, 3.8V Rail, Heatpipe, GPU), Voltages, Currents, live sensor search/category filtering, pinning favorite sensors to Overview, and Fans (RPM / min / target / max + manual fan presets `Auto` / `25%` / `50%` / `80%` / `Max` when unlocked by the DeviceTree).
 8. **Bluetooth & HID Peripherals** — Connected BlueZ devices and HID `/sys/class/power_supply` peripheral battery levels.
 9. **Multi-Timezone World Clock** — Local clock + ISO week + world timezones (automatically inherits cities from `~/.config/omarchy/shell.json` `omarchy.elsewhen` when configured).
-10. **Rolling History Accumulator** — Ring-buffered 60-sample time-series history across CPU, GPU, RAM, Disk R/W, Net RX/TX, System Power, GPU Power, Battery Power, Hottest Temp, and Fan RPM.
+10. **Persistent 24h History & Multi-Series Charts** — Ring-buffered live stream plus 1-minute bucketed persistent history (`~/.local/state/omarchy-stats/history.jsonl`, 24h retention) with selectable `Live | 1h | 6h | 12h | 24h` ranges, smooth multi-series overlays (E-Core vs P-Core, RX vs TX, Disk R vs W, System vs GPU vs Battery power), axis labels, and hover crosshair readouts.
+11. **Threshold Notifications** — Optional Omarchy desktop threshold alerts (CPU, GPU, RAM, Temperature, Low Battery) with streak hysteresis and the global **"Keep notifications after recovery"** option (matching upstream `exelban/stats` #3816).
 
 ## External Dependencies
 
@@ -158,7 +159,7 @@ stats-probe --charge-limit 100
 
 ## Permissions & Security
 
-- **Offline & zero telemetry:** Neither the bar plugin, `stats-probe`, nor `omarchy-stats` makes any outbound network requests. All hardware metrics are read locally from `/proc` and `/sys`.
+- **Offline by default & zero telemetry:** Hardware metrics are read strictly locally from `/proc` and `/sys`. Outbound network requests occur **only** if you explicitly enable the optional Network Connectivity Check (HTTP `https://captive.apple.com` by default, or ICMP `1.1.1.1`) in the Network tab / Alerts settings or via `stats-probe --connectivity`.
 - **Interactive elevation only via narrow root-owned helpers:** Monitoring runs strictly unprivileged. Privilege elevation (`pkexec`) is only invoked when you explicitly trigger a manual Apple SMC fan target or battery charge limit change:
   - **Fan control** invokes only the narrow, root-owned binary `/usr/lib/omarchy-stats/omarchy-stats-fan-helper` (`crates/stats-fan-helper`, installed by `packaging/PKGBUILD` or the optional `sudo install` step with `share/io.github.sh1neinouzen86.stats.fan.policy`). Unprivileged callers pass only `auto` or `<fan_index:1-8> <rpm>` pairs—never a file path or arbitrary payload. The helper itself locates `macsmc_hwmon` under `/sys/devices/`, rejects symlinks, enforces `rpm == 0` (SMC auto) or kernel-reported `[fan<N>_min, fan<N>_max]` bounds at the privilege boundary, rolls back earlier fans on partial multi-fan failure, and never elevates a general-purpose file writer such as `tee`. The Polkit policy permits active local desktop sessions (`allow_active: yes`) while requiring admin authentication for remote/inactive sessions (`auth_admin`).
   - **Battery charge limit** invokes only Omarchy's own root-owned `/usr/bin/omarchy-battery-charge-limit` with `80` or `100`.
@@ -170,6 +171,8 @@ stats-probe --charge-limit 100
 |---|---|
 | `0` – `9` | Jump to Overview (`0`) or any module (`1` CPU … `9` Clock) |
 | `Tab` / `Shift+Tab` or `J` / `K` | Next / previous module |
+| `/` | Filter sensors live (opens Sensors tab search) |
+| `,` | Open Alerts & Network Connectivity settings |
 | `Space` | Pause / resume live sampling |
 | `U` | Toggle `°C` / `°F` temperature units |
 | `R` | Force sample & reload Omarchy theme |
@@ -185,9 +188,9 @@ Configure via `omarchy bar set io.github.sh1neinouzen86.stats <key> <value> --js
 - `showTemp` (`false`), `showNet` (`false`), `showFan` (`false`), `showBattery` (`false`)
 - `probePath` (`""` — auto-discovers `stats-probe`)
 
-## Roadmap
+## Upstream Parity
 
-- Dashboard UI/UX unslop & visual polish is tracked in [Issue #1](https://github.com/sh1neiNouzen86/stats/issues/1).
+- Synced with upstream [`exelban/stats`](https://github.com/exelban/stats) feature updates through `v3.1.5+` (`9b0796cf`): persistent selectable history ranges (`Live | 1h | 6h | 12h | 24h`), HTTP-default network connectivity check, unused translation cleanup, and global "Keep notifications after recovery" option.
 
 ## Credits & License
 

@@ -8,12 +8,13 @@ Item {
   property var secondaryValues: []
   property real maxValue: 100
   property bool autoScale: false
+  property string peakLabel: ""
   property color strokeColor: Commons.Color.accent
-  property color secondaryColor: Commons.Color.popups.text
-  property color gridColor: Util.alpha(Commons.Color.popups.text, 0.12)
-  property color backgroundColor: Util.alpha(Commons.Color.popups.text, 0.05)
+  property color secondaryColor: Util.alpha(Commons.Color.popups.text, 0.72)
+  property color gridColor: Util.alpha(Commons.Color.popups.text, 0.11)
+  property color backgroundColor: Util.alpha(Commons.Color.popups.text, 0.04)
 
-  implicitHeight: Style.space(52)
+  implicitHeight: Style.space(50)
 
   onValuesChanged: canvas.requestPaint()
   onSecondaryValuesChanged: canvas.requestPaint()
@@ -23,7 +24,7 @@ Item {
 
   Rectangle {
     anchors.fill: parent
-    radius: Math.min(4, Style.cornerRadius)
+    radius: Math.min(6, Style.cornerRadius)
     color: root.backgroundColor
     border.width: 1
     border.color: root.gridColor
@@ -41,13 +42,17 @@ Item {
       ctx.clearRect(0, 0, w, h)
       if (w <= 2 || h <= 2) return
 
-      // Subtle mid grid line
+      // Subtle hairline quarter & mid grid guides
       ctx.strokeStyle = root.gridColor.toString()
       ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(0, Math.round(h / 2) + 0.5)
-      ctx.lineTo(w, Math.round(h / 2) + 0.5)
-      ctx.stroke()
+      var fracs = [0.25, 0.5, 0.75]
+      for (var f = 0; f < fracs.length; f++) {
+        var gy = Math.round(h * fracs[f]) + 0.5
+        ctx.beginPath()
+        ctx.moveTo(0, gy)
+        ctx.lineTo(w, gy)
+        ctx.stroke()
+      }
 
       var top = root.maxValue > 0 ? root.maxValue : 1
       if (root.autoScale) {
@@ -62,21 +67,32 @@ Item {
         top = peak * 1.15
       }
 
-      function drawSeries(series, color, fillAlpha) {
+      function drawSmoothSeries(series, color, fillAlpha, lineW) {
         if (!series || series.length < 2) return
         var n = series.length
         var step = w / Math.max(1, n - 1)
-
-        ctx.beginPath()
+        var pts = []
         for (var j = 0; j < n; j++) {
           var x = j * step
           var norm = Math.max(0, Math.min(1, series[j] / top))
-          var y = h - norm * (h - 4) - 2
-          if (j === 0) ctx.moveTo(x, y)
-          else ctx.lineTo(x, y)
+          var y = h - norm * (h - 6) - 3
+          pts.push({ x: x, y: y })
         }
+
+        ctx.beginPath()
+        ctx.moveTo(pts[0].x, pts[0].y)
+        for (var k = 1; k < pts.length; k++) {
+          var prev = pts[k - 1]
+          var curr = pts[k]
+          var mx = (prev.x + curr.x) * 0.5
+          var my = (prev.y + curr.y) * 0.5
+          ctx.quadraticCurveTo(prev.x, prev.y, mx, my)
+        }
+        var last = pts[pts.length - 1]
+        ctx.lineTo(last.x, last.y)
+
         ctx.strokeStyle = color.toString()
-        ctx.lineWidth = 1.6
+        ctx.lineWidth = lineW
         ctx.stroke()
 
         if (fillAlpha > 0) {
@@ -88,8 +104,19 @@ Item {
         }
       }
 
-      drawSeries(root.secondaryValues, root.secondaryColor, 0.08)
-      drawSeries(root.values, root.strokeColor, 0.22)
+      drawSmoothSeries(root.secondaryValues, root.secondaryColor, 0.07, 1.3)
+      drawSmoothSeries(root.values, root.strokeColor, 0.20, 1.8)
     }
+  }
+
+  PlainText {
+    visible: root.peakLabel.length > 0
+    anchors.top: parent.top
+    anchors.right: parent.right
+    anchors.topMargin: Style.space(3)
+    anchors.rightMargin: Style.space(5)
+    text: root.peakLabel
+    color: Util.alpha(Commons.Color.popups.text, 0.55)
+    font.pixelSize: Style.font.caption
   }
 }

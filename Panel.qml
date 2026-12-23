@@ -64,15 +64,15 @@ Panel {
   property var powerHistory: []
 
   readonly property var tabs: [
-    { id: 0, icon: "\u{F0EE0}", key: "tab.cpu" },
-    { id: 1, icon: "\u{F08AE}", key: "tab.gpu" },
-    { id: 2, icon: "\u{F061A}", key: "tab.ram" },
-    { id: 3, icon: "\u{F02CA}", key: "tab.disk" },
-    { id: 4, icon: "\u{F05A9}", key: "tab.net" },
-    { id: 5, icon: "\u{F0079}", key: "tab.battery" },
-    { id: 6, icon: "\u{F050F}", key: "tab.sensors" },
-    { id: 7, icon: "\u{F00AF}", key: "tab.bt" },
-    { id: 8, icon: "\u{F0954}", key: "tab.clock" }
+    { id: 0, cli: "cpu", icon: "\u{F0EE0}", key: "tab.cpu" },
+    { id: 1, cli: "gpu", icon: "\u{F08AE}", key: "tab.gpu" },
+    { id: 2, cli: "ram", icon: "\u{F061A}", key: "tab.ram" },
+    { id: 3, cli: "disk", icon: "\u{F02CA}", key: "tab.disk" },
+    { id: 4, cli: "net", icon: "\u{F05A9}", key: "tab.net" },
+    { id: 5, cli: "battery", icon: "\u{F0079}", key: "tab.battery" },
+    { id: 6, cli: "sensors", icon: "\u{F050F}", key: "tab.sensors" },
+    { id: 7, cli: "bluetooth", icon: "\u{F00AF}", key: "tab.bt" },
+    { id: 8, cli: "clock", icon: "\u{F0954}", key: "tab.clock" }
   ]
 
   function close() { popupOpen = false }
@@ -98,12 +98,15 @@ Panel {
     ])
   }
 
-  function launchDashboard() {
+  function launchDashboard(tabCli) {
     popupOpen = false
+    var target = tabCli || "overview"
     Quickshell.execDetached([
       "sh",
       "-c",
-      'command -v omarchy-stats >/dev/null && exec omarchy-stats || exec "$HOME/.local/bin/omarchy-stats"'
+      'if command -v omarchy-stats >/dev/null; then exec omarchy-stats --tab "$1"; else exec "$HOME/.local/bin/omarchy-stats" --tab "$1"; fi',
+      "_",
+      target
     ])
   }
 
@@ -355,15 +358,18 @@ Panel {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.launchDashboard()
+            onClicked: {
+              var current = root.tabs[root.activeTab]
+              root.launchDashboard(current ? current.cli : "overview")
+            }
           }
         }
       }
 
-      // Module tab strip
+      // Module tab strip with crisp active underline
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.space(3)
+        spacing: Style.space(2)
 
         Repeater {
           model: root.tabs
@@ -371,18 +377,30 @@ Panel {
             required property var modelData
             readonly property bool selected: root.activeTab === modelData.id
             Layout.fillWidth: true
-            implicitHeight: tabLabel.implicitHeight + Style.space(8)
-            radius: Math.min(5, Style.cornerRadius)
-            color: selected ? Util.alpha(Commons.Color.accent, 0.24)
-                 : tabHover.containsMouse ? Util.alpha(Commons.Color.popups.text, 0.10)
-                 : Util.alpha(Commons.Color.popups.text, 0.04)
+            implicitHeight: tabLabel.implicitHeight + Style.space(9)
+            radius: Math.min(6, Style.cornerRadius)
+            color: selected ? Util.alpha(Commons.Color.accent, 0.16)
+                 : tabHover.containsMouse ? Util.alpha(Commons.Color.popups.text, 0.08)
+                 : "transparent"
 
             StatsUi.PlainText {
               id: tabLabel
               anchors.centerIn: parent
               text: modelData.icon
-              color: selected ? Commons.Color.accent : Commons.Color.popups.text
+              color: selected ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, 0.72)
               font.pixelSize: Style.font.body
+            }
+
+            Rectangle {
+              visible: selected
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.bottom: parent.bottom
+              anchors.leftMargin: Style.space(6)
+              anchors.rightMargin: Style.space(6)
+              height: 2
+              radius: 1
+              color: Commons.Color.accent
             }
 
             MouseArea {
@@ -394,6 +412,13 @@ Panel {
             }
           }
         }
+      }
+
+      // Subtle hairline divider between tab strip and active module view
+      Rectangle {
+        Layout.fillWidth: true
+        height: 1
+        color: Util.alpha(Commons.Color.popups.text, 0.10)
       }
 
       // Error / starting state

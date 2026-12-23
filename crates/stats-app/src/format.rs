@@ -1,3 +1,35 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChartUnit {
+    Percent,
+    BytesPerSec,
+    Watts,
+    Celsius,
+}
+
+pub fn chart_val(val: f64, unit: ChartUnit, fahrenheit: bool) -> String {
+    match unit {
+        ChartUnit::Percent => format!("{:.1}%", val),
+        ChartUnit::BytesPerSec => speed(val),
+        ChartUnit::Watts => format!("{:.1} W", val),
+        ChartUnit::Celsius => temp_val(val, fahrenheit),
+    }
+}
+
+pub fn chart_axis_val(val: f64, unit: ChartUnit, fahrenheit: bool) -> String {
+    match unit {
+        ChartUnit::Percent => format!("{:.0}%", val),
+        ChartUnit::BytesPerSec => compact_speed(val),
+        ChartUnit::Watts => format!("{:.0}W", val),
+        ChartUnit::Celsius => {
+            if fahrenheit {
+                format!("{:.0}°F", val * 9.0 / 5.0 + 32.0)
+            } else {
+                format!("{:.0}°C", val)
+            }
+        }
+    }
+}
+
 pub fn bytes(v: u64) -> String {
     let f = v as f64;
     if f >= 1_099_511_627_776.0 {
@@ -24,6 +56,20 @@ pub fn speed(bps: f64) -> String {
         format!("{:.0} KB/s", bps / 1024.0)
     } else {
         format!("{:.0} B/s", bps)
+    }
+}
+
+pub fn compact_speed(bps: f64) -> String {
+    if bps <= 0.5 {
+        "0".to_string()
+    } else if bps >= 1_073_741_824.0 {
+        format!("{:.1}G", bps / 1_073_741_824.0)
+    } else if bps >= 1_048_576.0 {
+        format!("{:.1}M", bps / 1_048_576.0)
+    } else if bps >= 1024.0 {
+        format!("{:.0}K", bps / 1024.0)
+    } else {
+        format!("{:.0}B", bps)
     }
 }
 

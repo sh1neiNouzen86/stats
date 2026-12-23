@@ -100,6 +100,42 @@ ColumnLayout {
     }
   }
 
+  // Connectivity status (HTTP default per upstream #3791)
+  Rectangle {
+    visible: !!(root.network.connectivity && root.network.connectivity.enabled)
+    Layout.fillWidth: true
+    implicitHeight: connRow.implicitHeight + Style.space(10)
+    radius: Math.min(6, Style.cornerRadius)
+    color: root.panelBg
+
+    RowLayout {
+      id: connRow
+      anchors.fill: parent
+      anchors.margins: Style.space(5)
+      spacing: Style.space(6)
+
+      PlainText {
+        text: (root.strings ? root.strings.t("net.connectivity") : "Connectivity")
+              + " (" + String((root.network.connectivity && root.network.connectivity.mode) || "http").toUpperCase() + ")"
+        color: root.muted
+        font.pixelSize: Style.font.bodySmall
+        Layout.fillWidth: true
+      }
+
+      PlainText {
+        readonly property var conn: root.network.connectivity || ({})
+        text: conn.online === true
+              ? ("Online" + (conn.latency_ms !== null && conn.latency_ms !== undefined ? (" · " + Math.round(Number(conn.latency_ms)) + " ms") : ""))
+              : conn.online === false ? "Offline" : "Checking…"
+        color: conn.online === true ? Commons.Color.accent
+             : conn.online === false ? Commons.Color.urgent
+             : root.muted
+        font.bold: true
+        font.pixelSize: Style.font.bodySmall
+      }
+    }
+  }
+
   // Wi-Fi link details
   Rectangle {
     visible: root.network.kind === "wifi" && !!root.network.up
