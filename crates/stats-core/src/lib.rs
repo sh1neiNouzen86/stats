@@ -2,11 +2,13 @@ pub mod accumulator;
 pub mod battery;
 pub mod bluetooth;
 pub mod clock;
+pub mod config;
 pub mod cpu;
 pub mod disk;
 pub mod fan_control;
 pub mod gpu;
 pub mod network;
+pub mod notifications;
 pub mod ram;
 pub mod schema;
 pub mod sensors;
@@ -49,6 +51,14 @@ impl CollectorEngine {
             bluetooth: BluetoothCollector::new(),
             clock: ClockCollector::new(),
         }
+    }
+
+    pub fn set_connectivity_config(&mut self, cfg: crate::config::ConnectivityConfig) {
+        self.network.set_connectivity_config(cfg);
+    }
+
+    pub fn trigger_connectivity_check(&self) {
+        self.network.trigger_connectivity_check();
     }
 
     pub fn sample(&mut self) -> TelemetrySnapshot {

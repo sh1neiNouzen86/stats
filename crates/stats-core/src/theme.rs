@@ -50,6 +50,33 @@ impl RgbColor {
         };
         0.2126 * lin(self.r) + 0.7152 * lin(self.g) + 0.0722 * lin(self.b)
     }
+
+    pub fn contrast_ratio(self, other: Self) -> f64 {
+        let l1 = self.relative_luminance();
+        let l2 = other.relative_luminance();
+        let (hi, lo) = if l1 >= l2 { (l1, l2) } else { (l2, l1) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    /// Nudges `self` toward `target` until it meets `min_ratio` contrast against `against`.
+    pub fn ensure_contrast(self, against: Self, target: Self, min_ratio: f64) -> Self {
+        if self.contrast_ratio(against) >= min_ratio {
+            return self;
+        }
+        // Binary search mix factor in [0, 1]
+        let mut lo = 0.0_f32;
+        let mut hi = 1.0_f32;
+        for _ in 0..10 {
+            let mid = (lo + hi) * 0.5;
+            let cand = self.mix(target, mid);
+            if cand.contrast_ratio(against) >= min_ratio {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        self.mix(target, hi)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -76,13 +103,14 @@ impl Default for OmarchyTheme {
         let bg = RgbColor::new(0x0e, 0x0e, 0x10);
         let fg = RgbColor::new(0xe6, 0xe6, 0xe9);
         let accent = RgbColor::new(0xff, 0xd6, 0x0a);
+        let surface = bg.mix(fg, 0.05);
         Self {
             background: bg,
-            surface: bg.mix(fg, 0.06),
-            surface_elevated: bg.mix(fg, 0.11),
-            border: bg.mix(fg, 0.18),
+            surface,
+            surface_elevated: bg.mix(fg, 0.095),
+            border: bg.mix(fg, 0.14),
             foreground: fg,
-            muted: bg.mix(fg, 0.56),
+            muted: bg.mix(fg, 0.62).ensure_contrast(surface, fg, 4.8),
             accent,
             accent_foreground: RgbColor::new(0x00, 0x00, 0x00),
             red: RgbColor::new(0xf7, 0x76, 0x8e),
@@ -105,8 +133,50 @@ impl OmarchyTheme {
         Self::from_colors_toml(&path).unwrap_or_default()
     }
 
+    /// Loads a named Omarchy theme (e.g. `catppuccin-latte`, `flexoki-light`) or an explicit
+    /// path to a `colors.toml` file / theme directory.
+    pub fn load_named(name_or_path: &str) -> Option<Self> {
+        let direct = PathBuf::from(name_or_path);
+        if direct.is_file() {
+            return Self::from_colors_toml(&direct);
+        }
+        if direct.is_dir() {
+            return Self::from_colors_toml(&direct.join("colors.toml"));
+        }
+        let mut candidates = Vec::new();
+        if let Some(home) = std::env::var_os("HOME") {
+            let h = PathBuf::from(home);
+            candidates.push(
+                h.join(".config/omarchy/themes")
+                    .join(name_or_path)
+                    .join("colors.toml"),
+            );
+            candidates.push(
+                h.join(".local/share/omarchy/themes")
+                    .join(name_or_path)
+                    .join("colors.toml"),
+            );
+        }
+        candidates.push(
+            PathBuf::from("/usr/share/omarchy/themes")
+                .join(name_or_path)
+                .join("colors.toml"),
+        );
+        for p in candidates {
+            if let Some(t) = Self::from_colors_toml(&p) {
+                return Some(t);
+            }
+        }
+        None
+    }
+
     pub fn from_colors_toml(path: &Path) -> Option<Self> {
         let text = fs::read_to_string(path).ok()?;
+        let light_marker = path.parent().is_some_and(|p| p.join("light.mode").exists());
+        Self::from_colors_str(&text, light_marker)
+    }
+
+    pub fn from_colors_str(text: &str, light_marker: bool) -> Option<Self> {
         let mut map: HashMap<String, RgbColor> = HashMap::new();
         let mut mode: Option<String> = None;
 
@@ -119,7 +189,6 @@ impl OmarchyTheme {
                 continue;
             };
             let key = k_part.trim().to_ascii_lowercase();
-            // Strip inline comments after hex or quoted value
             let val_clean = v_part.trim();
             let token = if let Some(rest) = val_clean.strip_prefix('"') {
                 rest.split('"').next().unwrap_or("")
@@ -150,32 +219,92 @@ impl OmarchyTheme {
         };
 
         let def = Self::default();
-        let background = pick(&["background", "bg", "color0"], def.background);
-        let foreground = pick(&["foreground", "fg", "color7"], def.foreground);
-        let accent = pick(&["accent", "blue", "color4"], def.accent);
-        let red = pick(&["red", "color1"], def.red);
-        let green = pick(&["green", "color2"], def.green);
-        let yellow = pick(&["yellow", "orange", "color3"], def.yellow);
-        let blue = pick(&["blue", "color4"], def.blue);
-        let magenta = pick(&["magenta", "purple", "color5"], def.magenta);
-        let cyan = pick(&["cyan", "color6"], def.cyan);
+        let raw_bg = pick(&["background", "bg", "color0"], def.background);
+        let raw_fg = pick(&["foreground", "fg", "color7"], def.foreground);
+        let raw_accent = pick(&["accent", "blue", "color4"], def.accent);
+        let raw_red = pick(&["red", "color1"], def.red);
+        let raw_green = pick(&["green", "color2"], def.green);
+        let raw_yellow = pick(&["yellow", "orange", "color3"], def.yellow);
+        let raw_blue = pick(&["blue", "color4"], def.blue);
+        let raw_magenta = pick(&["magenta", "purple", "color5"], def.magenta);
+        let raw_cyan = pick(&["cyan", "color6"], def.cyan);
 
         let light = match mode.as_deref() {
             Some("light") => true,
             Some("dark") => false,
             _ => {
-                if path.parent().is_some_and(|p| p.join("light.mode").exists()) {
+                if light_marker {
                     true
                 } else {
-                    (background.r as u16 + background.g as u16 + background.b as u16) > 382
+                    raw_bg.relative_luminance() > 0.35
                 }
             }
         };
 
-        let surface = background.mix(foreground, if light { 0.05 } else { 0.06 });
-        let surface_elevated = background.mix(foreground, if light { 0.09 } else { 0.11 });
-        let border = background.mix(foreground, if light { 0.16 } else { 0.18 });
-        let muted = background.mix(foreground, 0.56);
+        // Surface hierarchy:
+        // - Light themes: slightly recessed canvas (`background` mixed toward `dark_background`)
+        //   with bright, crisp `surface` cards so panels read as paper rather than muddy gray.
+        // - Dark themes: deep `background` canvas with softly lifted `surface` and `surface_elevated`.
+        let (background, surface, surface_elevated, border) = if light {
+            let recessed = map
+                .get("dark_background")
+                .copied()
+                .unwrap_or_else(|| raw_bg.mix(raw_fg, 0.05));
+            let canvas_bg = raw_bg.mix(recessed, 0.65);
+            let card_surface = raw_bg.mix(RgbColor::new(0xff, 0xff, 0xff), 0.45);
+            let elevated = raw_bg.mix(recessed, 0.35);
+            let brd = raw_bg.mix(raw_fg, 0.16);
+            (canvas_bg, card_surface, elevated, brd)
+        } else {
+            let canvas_bg = map
+                .get("darker_background")
+                .copied()
+                .map(|d| raw_bg.mix(d, 0.5))
+                .unwrap_or(raw_bg);
+            let card_surface = map
+                .get("lighter_background")
+                .copied()
+                .map(|l| raw_bg.mix(l, 0.55))
+                .unwrap_or_else(|| raw_bg.mix(raw_fg, 0.055));
+            let elevated = card_surface.mix(raw_fg, 0.055);
+            let brd = raw_bg.mix(raw_fg, 0.14);
+            (canvas_bg, card_surface, elevated, brd)
+        };
+
+        let foreground = raw_fg.ensure_contrast(
+            surface,
+            if light {
+                RgbColor::new(0x0c, 0x0c, 0x0f)
+            } else {
+                RgbColor::new(0xf5, 0xf5, 0xf7)
+            },
+            7.0,
+        );
+
+        let muted_seed = if light {
+            map.get("light_foreground")
+                .copied()
+                .unwrap_or_else(|| surface.mix(foreground, 0.62))
+        } else {
+            surface.mix(foreground, 0.60)
+        };
+        let muted = muted_seed.ensure_contrast(surface, foreground, 4.6);
+
+        // Ensure semantic accents stay crisp and legible on both light & high-contrast themes.
+        let min_semantic = if light { 4.2 } else { 3.6 };
+        let semantic_anchor = if light {
+            foreground
+        } else {
+            RgbColor::new(0xf2, 0xf2, 0xf5)
+        };
+        let accent = raw_accent.ensure_contrast(surface, semantic_anchor, min_semantic);
+        let red = raw_red.ensure_contrast(surface, semantic_anchor, min_semantic);
+        let green = raw_green.ensure_contrast(surface, semantic_anchor, min_semantic);
+        let yellow = raw_yellow.ensure_contrast(surface, semantic_anchor, min_semantic);
+        let blue = raw_blue.ensure_contrast(surface, semantic_anchor, min_semantic);
+        let cyan = raw_cyan.ensure_contrast(surface, semantic_anchor, min_semantic);
+        let magenta = raw_magenta.ensure_contrast(surface, semantic_anchor, min_semantic);
+
         let accent_foreground = if accent.relative_luminance() > 0.179 {
             RgbColor::new(0x00, 0x00, 0x00)
         } else {
@@ -211,5 +340,51 @@ mod tests {
         let c = RgbColor::from_hex("#7aa2f7").unwrap();
         assert_eq!(c, RgbColor::new(0x7a, 0xa2, 0xf7));
         assert_eq!(c.to_u32(), 0x7aa2f7);
+    }
+
+    #[test]
+    fn light_theme_enforces_readable_contrast_for_muted_and_yellow() {
+        let latte = r##"
+mode = "light"
+accent = "#1e66f5"
+background = "#eff1f5"
+dark_background = "#e3e4e8"
+foreground = "#4c4f69"
+light_foreground = "#5c5f77"
+red = "#d20f39"
+yellow = "#df8e1d"
+green = "#40a02b"
+cyan = "#179299"
+blue = "#1e66f5"
+magenta = "#ea76cb"
+"##;
+        let theme = OmarchyTheme::from_colors_str(latte, false).unwrap();
+        assert!(theme.light);
+        assert!(theme.muted.contrast_ratio(theme.surface) >= 4.5);
+        assert!(theme.yellow.contrast_ratio(theme.surface) >= 4.0);
+        assert!(theme.accent.contrast_ratio(theme.surface) >= 4.0);
+        assert!(theme.foreground.contrast_ratio(theme.surface) >= 7.0);
+    }
+
+    #[test]
+    fn high_contrast_dark_theme_preserves_legibility() {
+        let vanta = r##"
+mode = "dark"
+accent = "#8d8d8d"
+background = "#000000"
+darker_background = "#070707"
+lighter_background = "#1a1a1a"
+foreground = "#ffffff"
+red = "#a4a4a4"
+yellow = "#cecece"
+green = "#b6b6b6"
+cyan = "#b0b0b0"
+blue = "#8d8d8d"
+magenta = "#9b9b9b"
+"##;
+        let theme = OmarchyTheme::from_colors_str(vanta, false).unwrap();
+        assert!(!theme.light);
+        assert!(theme.muted.contrast_ratio(theme.surface) >= 4.5);
+        assert!(theme.accent.contrast_ratio(theme.surface) >= 3.5);
     }
 }

@@ -1,8 +1,21 @@
 use std::fs;
 use std::path::PathBuf;
 
-use jiff::Zoned;
 use jiff::tz::TimeZone;
+use jiff::{Timestamp, Zoned};
+
+/// Formats a Unix timestamp in milliseconds as local wall-clock time (`HH:MM` or `HH:MM:SS`).
+pub fn format_timestamp_local(ts_ms: u64, with_seconds: bool) -> String {
+    let Ok(ts) = Timestamp::from_millisecond(ts_ms as i64) else {
+        return "--:--".to_string();
+    };
+    let z = ts.to_zoned(TimeZone::system());
+    if with_seconds {
+        z.strftime("%H:%M:%S").to_string()
+    } else {
+        z.strftime("%H:%M").to_string()
+    }
+}
 
 use crate::schema::{ClockStats, WorldClockEntry};
 

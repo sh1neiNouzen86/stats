@@ -178,6 +178,18 @@ pub struct MountInfo {
     pub used_pct: f64,
 }
 
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct ConnectivityStatus {
+    pub enabled: bool,
+    pub mode: String, // "http" | "icmp"
+    pub host: String,
+    pub online: Option<bool>,
+    pub latency_ms: Option<f64>,
+    pub http_status: Option<u16>,
+    pub checked_at_ms: Option<u64>,
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct NetworkStats {
     pub interface: String,
@@ -199,6 +211,7 @@ pub struct NetworkStats {
     pub wifi_rx_mbps: Option<f64>,
     pub wifi_tx_mbps: Option<f64>,
     pub interfaces: Vec<NetInterfaceSummary>,
+    pub connectivity: ConnectivityStatus,
 }
 
 #[derive(Debug, Clone, Serialize)]
