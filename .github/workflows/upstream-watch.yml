@@ -6,15 +6,25 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   issues: write
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: false
 
 jobs:
   check-upstream:
-    name: Check exelban/stats master
+    name: Sync upstream history & notify
     runs-on: ubuntu-latest
     steps:
-      - name: Compare exelban/stats master and notify via issue
+      - name: Checkout dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Record upstream exelban/stats master history and notify via issue
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -22,7 +32,23 @@ jobs:
         run: |
           set -euo pipefail
 
-          UPSTREAM_SHA="$(gh api repos/exelban/stats/commits/master --jq '.sha')"
+          git remote add upstream https://github.com/exelban/stats.git
+          git fetch --no-tags upstream master
+          UPSTREAM_SHA="$(git rev-parse upstream/master)"
+
+          MERGED=false
+          if git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
+            echo "dev already contains exelban/stats@master (${UPSTREAM_SHA:0:8})."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git merge -s ours --no-edit \
+              -m "chore: record upstream exelban/stats@master (${UPSTREAM_SHA:0:8})" \
+              upstream/master
+            git push origin HEAD:dev
+            MERGED=true
+            echo "Merged upstream history (${UPSTREAM_SHA:0:8}) into dev with -s ours."
+          fi
 
           LAST_BODY="$(gh issue list -R "$REPO" --label upstream-sync --state all --limit 1 --json body --jq '.[0].body // ""')"
           LAST_SHA="$(printf '%s' "$LAST_BODY" | sed -n 's/.*<!-- upstream-sha:\([a-f0-9]\{40\}\) -->.*/\1/p' | head -n 1)"
@@ -41,12 +67,18 @@ jobs:
           COMMITS_MD="$(printf '%s' "$COMPARE_JSON" | jq -r '.commits[] | "- [`\(.sha[0:8])`](\(.html_url)) \(.commit.message | split("\n")[0]) — @\(.author.login // .commit.author.name)"')"
           FILES_MD="$(printf '%s' "$COMPARE_JSON" | jq -r '.files[:25][] | "- `\(.status)` `\(.filename)` (+\(.additions)/-\(.deletions))"')"
 
+          NOTE=""
+          if [ "$MERGED" = true ]; then
+            NOTE="Upstream commit history has been recorded in \`dev\` via \`git merge -s ours\` (working tree unchanged)."
+          fi
+
           BODY="$(cat <<EOF
           <!-- upstream-sha:${UPSTREAM_SHA} -->
           @${OWNER} Upstream \`exelban/stats\` \`master\` has **${AHEAD_BY}** new commit(s) since \`${LAST_SHA:0:8}\`.
 
           - **Compare:** https://github.com/exelban/stats/compare/${LAST_SHA}...${UPSTREAM_SHA}
           - **Upstream HEAD:** \`${UPSTREAM_SHA}\`
+          ${NOTE}
 
           ### New commits
           ${COMMITS_MD}

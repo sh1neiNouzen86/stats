@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.sh1neinouzen86.stats",
   "name": "Stats",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": "sh1neiNouzen86",
   "license": "MIT",
   "description": "Apple Silicon system monitor for the Omarchy bar: E/P-core CPU, AGX GPU, unified RAM & ZRAM, NVMe disk, network, SMC battery/USB-C PD, power rails, thermals, and fans.",
